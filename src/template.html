@@ -1,0 +1,457 @@
+<title>Shield Optimizer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Saira:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a tool for pilots, read like a ship's outfitting panel
+   IDEA the cockpit shield display: dark glass, HUD orange chrome, blue shield readouts
+   PICTURE four large hit-point bars (absolute, kinetic, thermal, explosive) that redraw live
+   COLOUR near-black ground, HUD orange #ff8a1f for chrome, kinetic blue, thermal red, explosive gold
+   TYPE Saira Condensed (Eurostile-like display) + Saira text
+   LAYOUT laptop: controls column left, result + engineering plan right; phone: result, controls, plan */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0f1318;--panel2:#141a21;--line:#26303b;--ink:#e8edf2;--mute:#9aa7b4;--hud:#ff8a1f;--hud2:#ffb066;--kin:#55acff;--thm:#ff5d4d;--exp:#f2c94c;--abs:#d9dfe6;--bad:#ff6b5b}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Saira,system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2,h3,.disp{font-family:"Saira Condensed",Saira,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header{border-bottom:1px solid var(--line);background:linear-gradient(180deg,#120c06,var(--bg))}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 24px;padding-block:22px 16px}
+h1{font-size:clamp(32px,4.4vw,46px);color:var(--hud)}
+header p{margin:0;color:var(--mute);font-size:14px;max-width:46ch}
+.app{display:grid;gap:20px;padding-block:20px 28px;grid-template-areas:"pic" "ctrl" "plan"}
+@media(min-width:900px){.app{grid-template-columns:350px minmax(0,1fr);grid-template-areas:"ctrl pic" "ctrl plan";align-items:start}.ctrl{position:sticky;top:12px}}
+.pic{grid-area:pic}.ctrl{grid-area:ctrl}.plan{grid-area:plan}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.ctrl{display:grid;gap:14px}
+label,.lab{display:block;font-size:13px;color:var(--mute);margin-bottom:4px;font-weight:500}
+select,input[type=number]{width:100%;font:16px Saira,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:42px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--hud);outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{flex:1;font:600 14px Saira,sans-serif;color:var(--mute);background:var(--panel2);border:0;border-right:1px solid var(--line);padding:9px 4px;min-height:42px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--hud);color:#160b00}
+.seg button:hover:not([aria-pressed=true]){color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.modes{display:grid;gap:8px}
+.mode{display:block;text-align:left;width:100%;font:14px/1.35 Saira,sans-serif;color:var(--mute);background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:4px;padding:10px 12px;cursor:pointer}
+.mode b{display:block;font:700 18px "Saira Condensed",sans-serif;color:var(--ink);letter-spacing:0}
+.mode[aria-pressed=true]{border-color:var(--hud);border-left-color:var(--hud);background:#1b130b}
+.mode[aria-pressed=true] b{color:var(--hud2)}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:15px}
+details .adv{display:grid;gap:12px;margin-top:12px}
+input[type=range]{width:100%;accent-color:var(--hud);height:28px}
+.rangehead{display:flex;justify-content:space-between;gap:8px}
+.rangehead output{font-size:13px;color:var(--hud2);white-space:nowrap}
+.result{display:grid;gap:18px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px}
+.big{font-size:clamp(44px,6.5vw,72px);color:var(--ink);white-space:nowrap}
+.big small{font-size:.45em;color:var(--mute);margin-left:6px}
+.biglab{color:var(--hud2);font-weight:600;font-size:15px;margin-bottom:4px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:60ch}
+.bars{display:grid;gap:12px}
+.bar{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:6px 12px}
+.bar .nm{font:700 17px "Saira Condensed",sans-serif;line-height:1.1}
+.bar .nm span{display:block;font:500 13px Saira,sans-serif;color:var(--mute)}
+.track{position:relative;height:30px;background:repeating-linear-gradient(90deg,#141a21 0 calc(10% - 1px),#1d242d calc(10% - 1px) 10%);border-radius:3px;overflow:hidden}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:3px;transition:width .35s ease}
+.ghost{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px dashed var(--ink);opacity:.75}
+.val{font:700 20px "Saira Condensed",sans-serif;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;min-width:7ch}
+.val small{font:500 13px Saira,sans-serif;color:var(--mute)}
+.dim .fill{opacity:.45}.dim .nm{color:var(--mute)}
+.legend{font-size:13px;color:var(--mute);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.fig{background:var(--panel);padding:12px 14px}
+.fig .k{font-size:13px;color:var(--mute)}
+.fig .v{font:700 26px "Saira Condensed",sans-serif;white-space:nowrap}
+.fig .d{font-size:13px;color:var(--mute)}
+.over{color:var(--bad)!important}
+.warn{border:1px solid var(--bad);background:#2a0f0c;color:#ffd9d4;border-radius:6px;padding:12px 14px;margin:0}
+.plan h2{font-size:28px;margin-bottom:4px}
+.plan>p{color:var(--mute);margin:0 0 12px}
+.cards{display:grid;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
+.card .qty{grid-row:span 3;font:700 40px/1 "Saira Condensed",sans-serif;color:var(--hud);min-width:1.6em;text-align:center;padding-top:2px}
+.card .mod{font-size:14px;color:var(--mute)}
+.card h3{font-size:22px}
+.card h3 .x{color:var(--hud2)}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-top:4px}
+.stats span{white-space:nowrap}
+.stats b{font-weight:600}
+.note{font-size:13px;color:var(--mute)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+.btn{font:600 15px Saira,sans-serif;background:var(--hud);color:#160b00;border:0;border-radius:4px;padding:10px 16px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.alt{background:transparent;color:var(--hud2);border:1px solid var(--hud)}
+.btn:hover{filter:brightness(1.1)}
+#copied{font-size:13px;color:var(--mute)}
+pre{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:12px;font-size:13px;white-space:pre-wrap;overflow-x:auto;margin:10px 0 0}
+.method{border-top:1px solid var(--line);padding-block:28px 40px}
+.method .cols{display:grid;gap:18px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.method h2{font-size:26px;color:var(--hud);margin-bottom:12px}
+.method h3{font-size:19px;margin:0 0 4px}
+.method p{margin:0 0 12px;color:#c3ccd5;font-size:15px}
+.method code{font-size:13px;color:var(--hud2)}
+.method a{color:var(--hud2)}
+.busy{opacity:.55;transition:opacity .15s}
+@media(max-width:600px){.bar{grid-template-columns:78px minmax(0,1fr);}.bar .val{grid-column:2;text-align:left}.card .qty{font-size:32px}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+
+<header><div class="wrap">
+  <h1>Shield Optimizer</h1>
+  <p>Picks the Grade 5 blueprint and experimental effect for your shield generator and every booster. Stats use EDSY's formulas.</p>
+</div></header>
+
+<main class="wrap app">
+  <section class="pic panel result" id="result" aria-live="polite">
+    <div class="head">
+      <div><div class="biglab" id="biglab">Weaker of kinetic / thermal</div><div class="big disp" id="big">–</div></div>
+    </div>
+    <p class="sub" id="sub"></p>
+    <p class="warn" id="warn" hidden></p>
+    <div class="bars" id="bars"></div>
+    <p class="legend" id="legend"></p>
+    <div class="figs" id="figs"></div>
+  </section>
+
+  <form class="ctrl panel" id="form" autocomplete="off">
+    <div>
+      <label for="ship">Ship</label>
+      <select id="ship"></select>
+      <p class="hint" id="shipinfo"></p>
+    </div>
+    <div>
+      <span class="lab">Shield generator</span>
+      <div class="seg" id="gtype" role="group" aria-label="Generator type">
+        <button type="button" data-v="standard">Standard</button><button type="button" data-v="biweave">Bi-Weave</button><button type="button" data-v="prismatic">Prismatic</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="gsize">Size</label><select id="gsize"></select></div>
+        <div><label for="gclass">Class</label><select id="gclass"></select></div>
+      </div>
+      <p class="hint" id="ginfo"></p>
+    </div>
+    <div>
+      <span class="lab">Shield boosters</span>
+      <div class="row">
+        <div><label for="bcount">How many</label><select id="bcount"></select></div>
+        <div><label for="bclass">Class</label><select id="bclass"><option value="A">A</option><option value="E">E</option><option value="auto">Auto (A or E)</option></select></div>
+      </div>
+    </div>
+    <div>
+      <span class="lab">Guardian shield reinforcement</span>
+      <div class="row">
+        <div><label for="gsr">Module</label><select id="gsr"></select></div>
+        <div><label for="gsrn">How many</label><select id="gsrn"></select></div>
+      </div>
+      <p class="hint">Flat MJ added after every multiplier, which shifts the best build toward resistances. Not counted in the power limit.</p>
+    </div>
+    <div>
+      <label for="pips">SYS pips</label>
+      <select id="pips"></select>
+      <p class="hint">Sets the pip damage reduction in the HP figures (EDSY shows 2 pips by default) and the rebuild time. It never changes the combat or absolute pick.</p>
+    </div>
+    <div>
+      <label for="cap">Max power draw, MW (optional)</label>
+      <input type="number" id="cap" min="0" step="0.01" placeholder="No limit" inputmode="decimal">
+      <p class="hint">Shield generator plus boosters. With a limit set, Auto mixes A and E boosters to fit it.</p>
+    </div>
+    <div>
+      <span class="lab">Optimize for</span>
+      <div class="modes" id="modes">
+        <button type="button" class="mode" data-v="combat"><b>Combat strength</b>Most kinetic and thermal hit points, kept close together. Explosive ignored.</button>
+        <button type="button" class="mode" data-v="regen"><b>Rapid regeneration</b>Emphasize resistance over absolute strength. Good for long fights or Shield Cell Batteries.</button>
+        <button type="button" class="mode" data-v="absolute"><b>Absolute strength</b>Most Absolute MJ, designed for PvP and Anti-Xeno combat.</button>
+      </div>
+    </div>
+    <details id="adv">
+      <summary>Tuning</summary>
+      <div class="adv">
+        <div id="balbox">
+          <div class="rangehead"><label for="bal">Kinetic / thermal balance</label><output id="balout"></output></div>
+          <input type="range" id="bal" min="0" max="0.5" step="0.05" value="0.1">
+          <p class="hint">Left: maximize the weaker side. Right: maximize hit points against 50/50 mixed fire, even if one side pulls ahead.</p>
+        </div>
+        <div id="tolbox">
+          <div class="rangehead"><label for="tol">Strength you'll give up for speed</label><output id="tolout"></output></div>
+          <input type="range" id="tol" min="0" max="40" step="1" value="15">
+        </div>
+      </div>
+    </details>
+  </form>
+
+  <section class="plan" id="plan">
+    <h2>Engineering plan</h2>
+    <p id="plansub"></p>
+    <div class="cards" id="cards"></div>
+    <div class="actions">
+      <a class="btn" id="edsy" href="#" target="_blank" rel="noopener" hidden>Open this build in EDSY</a>
+      <button type="button" class="btn alt" id="copy">Copy as text</button>
+      <span id="copied" role="status"></span>
+    </div>
+    <p class="note" id="edsynote" hidden>EDSY opens builds at 2 SYS pips, so its HP and rebuild figures will differ until you set the same pips there.</p>
+    <pre id="plain" hidden></pre>
+    <p class="note" id="meta"></p>
+  </section>
+</main>
+
+<section class="method"><div class="wrap">
+  <h2>How it works</h2>
+  <div class="cols">
+    <div>
+      <h3>The numbers</h3>
+      <p>Shield MJ = ship base shield × generator multiplier × (1 + sum of booster boosts). The multiplier comes from the generator's mass curve at your hull mass, so Enhanced Low Power's lower optimal mass changes it.</p>
+      <p>Booster resistances multiply together, then anything past 30% counts half (capped at 65%). The generator's own resistance applies on top with no penalty. Kinetic HP = MJ ÷ (1 − kinetic resistance).</p>
+      <p>Rebuild time is EDSY's: a 16 s delay, then broken-regen up to 50%, slowed if the SYS capacitor can't feed it. Regen is 50% to 100% while the shield is up.</p>
+    </div>
+    <div>
+      <h3>The search</h3>
+      <p>Every G5 blueprint and experimental pair is tried on the generator (45 combinations) and on each booster (42 per class). Boosters are interchangeable, so each set is counted once. Options that are worse on every stat that matters for your target are dropped, then a branch-and-bound search finds the true best build. It isn't sampled or guessed.</p>
+      <p><b>Combat</b> scores a build as (1 − w) × weaker of kinetic/thermal HP + w × HP against 50/50 mixed fire, with w from the balance slider (default 0.1).</p>
+      <p><b>Rapid regeneration</b> finds the fastest rebuild among builds whose combat score is within your tolerance of the best possible.</p>
+    </div>
+    <div>
+      <h3>Assumptions</h3>
+      <p>Engineering is Grade 5 at full roll. HP figures include SYS-pip damage reduction the way EDSY shows them (33.3% at 2 pips, 60% at 4), which scales every damage type equally. Guardian Shield Reinforcement MJ is added after all multipliers, as in EDSY. Power draw counts only the generator and boosters. Rebuild and regen times assume an A-rated Charge Enhanced G5 + Super Conduits power distributor sized for the ship.</p>
+      <p>Module and blueprint data come from <a href="https://github.com/taleden/EDSY" target="_blank" rel="noopener">EDSY</a> (data updated 2026-11-21). Spot-checked against EDSY 4.24.2.4: shield MJ, resistances, rebuild and regen times matched on three engineered test builds.</p>
+      <p class="note">Portions derived from EDSY by taleden, used under <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>; this tool is under the same license. Elite Dangerous game data is the property of Frontier Developments plc. Not endorsed by or affiliated with Frontier Developments.</p>
+    </div>
+  </div>
+</div></section>
+
+<script>
+/*ENGINE*/
+</script>
+<script>
+{
+const DB = /*DATA*/;
+const E = window.ShieldEngine;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CLASSES = { standard: ['A', 'D'], biweave: ['C'], prismatic: ['A'] };
+const GNAME = { standard: 'Shield Generator', biweave: 'Bi-Weave Shield Generator', prismatic: 'Prismatic Shield Generator' };
+// Combat ships run an A-rated Charge Enhanced G5 + Super Conduits distributor; it only affects rebuild/regen times.
+const DIST = { rating: 'A', bp: 'cpd_ce', ex: 'cpdx_sc' };
+const st = { type: 'prismatic', mode: 'combat' };
+
+const n0 = x => Math.round(x).toLocaleString('en-US');
+const n1 = x => x.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const pct = (x, d = 1) => (x * 100).toFixed(d) + '%';
+const spct = (x, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(d) + '%';
+const time = t => { if (!isFinite(t)) return 'never'; const s = Math.round(t);
+  return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+const bpName = id => id ? DB.blueprint[id].name : null;
+const exName = id => id ? DB.expeffect[id].name : null;
+
+// ---------- controls ----------
+$('ship').innerHTML = DB.ship.map(s => opt(s.name, s.name, s.name === 'Federal Corvette')).join('');
+$('pips').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(h => opt(h, (h / 2) + (h === 2 ? ' pip' : ' pips'), h === 4)).join('');
+// Guardian Shield Reinforcement Package: shieldrnf MJ from EDSY eddb.js (class 1 = E, class 2 = D)
+const GSR = [5, 4, 3, 2, 1].flatMap(sz => [['D', 2], ['E', 1]].map(([r, c]) => ({ size: sz, rating: r, fd: `Int_GuardianShieldReinforcement_Size${sz}_Class${c}`,
+  mj: { '1E': 44, '1D': 61, '2E': 83, '2D': 105, '3E': 127, '3D': 143, '4E': 165, '4D': 182, '5E': 198, '5D': 215 }[sz + r] })));
+$('gsr').innerHTML = opt('', 'None') + GSR.map((g, i) => opt(i, `${g.size}${g.rating}  (+${g.mj} MJ)`)).join('');
+$('gsrn').innerHTML = [1, 2, 3, 4].map(n => opt(n, n, n === 1)).join('');
+const gsrPick = () => $('gsr').value === '' ? null : GSR[+$('gsr').value];
+$('gsize').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(s => opt(s, s)).join('');
+
+const ship = () => DB.ship.find(s => s.name === $('ship').value);
+function setSeg(id, v) { for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.v === v); }
+function fillClass() {
+  const cur = $('gclass').value;
+  $('gclass').innerHTML = CLASSES[st.type].map(c => opt(c, c, c === cur)).join('');
+  $('gclass').disabled = CLASSES[st.type].length < 2;
+}
+function onShip() {
+  const s = ship();
+  $('gsize').value = s.sgmax;
+  $('bcount').innerHTML = Array.from({ length: s.utility + 1 }, (_, i) => opt(i, i, i === s.utility)).join('');
+  $('shipinfo').textContent = `Hull ${n0(s.mass)} t, base shield ${s.shields} MJ, largest internal slot ${s.sgmax}, ${s.utility} utility mounts, size ${s.pd}A Charge Enhanced + Super Conduits distributor.`;
+}
+$('gtype').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.type = b.dataset.v; setSeg('gtype', st.type); fillClass(); schedule(); });
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.mode = b.dataset.v; setSeg('modes', st.mode); syncAdv(); schedule(); });
+$('ship').addEventListener('change', () => { onShip(); schedule(); });
+for (const id of ['gsize', 'gclass', 'bcount', 'bclass', 'pips', 'gsrn']) $(id).addEventListener('change', schedule);
+$('gsr').addEventListener('change', () => { syncAdv(); schedule(); });
+for (const id of ['cap', 'bal', 'tol']) $(id).addEventListener('input', () => { syncAdv(); schedule(); });
+$('form').addEventListener('submit', e => e.preventDefault());
+function syncAdv() {
+  const w = +$('bal').value;
+  $('balout').textContent = `${Math.round((1 - w) * 100)}% weaker side, ${Math.round(w * 100)}% mixed`;
+  $('tolout').textContent = `up to ${$('tol').value}%`;
+  $('balbox').hidden = st.mode === 'absolute';
+  $('tolbox').hidden = st.mode !== 'regen';
+  $('gsrn').disabled = !gsrPick();
+}
+
+// ---------- run ----------
+let timer = 0;
+function schedule() { clearTimeout(timer); $('result').classList.add('busy'); timer = setTimeout(run, 60); }
+
+function params() {
+  const s = ship(), size = +$('gsize').value, rating = $('gclass').value;
+  const gen = DB.isg.find(g => g.type === st.type && g.class === size && g.rating === rating);
+  const capV = parseFloat($('cap').value);
+  return {
+    DB, ship: s, gen, size, boosterCount: +$('bcount').value, boosterClass: $('bclass').value,
+    powerCap: capV > 0 ? capV : null, mode: st.mode, balance: +$('bal').value, tolerance: +$('tol').value / 100,
+    dist: E.engineerDistributor(DB, s.pd, DIST.rating, DIST.bp, DIST.ex),
+    sysHalfPips: +$('pips').value,
+    gsr: gsrPick(), gsrCount: gsrPick() ? +$('gsrn').value : 0,
+    shieldAdd: gsrPick() ? gsrPick().mj * +$('gsrn').value : 0,
+  };
+}
+
+function run() {
+  const p = params();
+  $('result').classList.remove('busy');
+  const warn = [];
+  if (p.size > p.ship.sgmax) warn.push(`A size ${p.size} generator won't fit: the ${p.ship.name}'s largest internal slot is size ${p.ship.sgmax}.`);
+  if (p.gsr) {
+    const sgIdx = p.ship.internal.findIndex(z => z >= p.size);
+    const fits = p.ship.internal.filter((z, i) => i !== sgIdx && z >= p.gsr.size).length;
+    if (fits < p.gsrCount) warn.push(`The ${p.ship.name} has ${fits ? 'only ' + fits : 'no'} free internal slot${fits === 1 ? '' : 's'} of size ${p.gsr.size} or larger besides the generator's; the figures still count ${p.gsrCount}.`);
+  }
+  const genLabel = `${p.size}${p.gen.rating} ${GNAME[st.type]}`;
+  $('ginfo').textContent = `${genLabel}: works for hulls up to ${n0(p.gen.genmaxmass)} t, optimal ${n0(p.gen.genoptmass)} t.` + (st.type !== 'standard' ? ` ${st.type === 'prismatic' ? 'Prismatic comes only in class A' : 'Bi-Weave comes only in class C'}.` : '');
+  const r = E.optimize(p);
+  if (r.error) {
+    let msg = r.error === 'mass'
+      ? `The ${genLabel} can't hold a ${n0(p.ship.mass)} t hull (maximum ${n0(p.gen.genmaxmass)} t). Pick a bigger generator.`
+      : `Nothing fits under ${p.powerCap} MW. The leanest possible build draws ${minPower(p).toFixed(2)} MW${p.boosterClass === 'A' ? '; try E or Auto boosters' : ''}.`;
+    warn.push(msg);
+    $('warn').textContent = warn.join(' '); $('warn').hidden = false;
+    $('biglab').textContent = 'No valid build'; $('big').textContent = '–'; $('sub').textContent = ''; $('bars').innerHTML = ''; $('figs').innerHTML = ''; $('legend').textContent = '';
+    $('cards').innerHTML = ''; $('plansub').textContent = ''; $('edsy').hidden = true; $('meta').textContent = ''; current = null;
+    return;
+  }
+  $('warn').textContent = warn.join(' '); $('warn').hidden = !warn.length;
+  current = { p, r, genLabel };
+  render(p, r, genLabel);
+}
+let current = null;
+
+function minPower(p) {
+  const gens = E.generatorOptions(DB, p.gen, p.ship.mass, p.ship.shields);
+  const bs = E.boosterOptions(DB, p.boosterClass === 'auto' ? ['A', 'E'] : [p.boosterClass]);
+  return Math.min(...gens.map(g => g.pwr)) + p.boosterCount * Math.min(...bs.map(b => b.pwr));
+}
+
+function render(p, r, genLabel) {
+  const x = r.result, c = r.combat;
+  const weak = x.K < x.T ? 'kinetic' : 'thermal';
+  const gap = Math.abs(x.K - x.T) / Math.max(x.K, x.T);
+  if (p.mode === 'combat') {
+    $('biglab').textContent = `Weaker side (${weak})`;
+    $('big').innerHTML = `${n0(Math.min(x.K, x.T))}<small>MJ</small>`;
+    $('sub').textContent = `Kinetic ${n0(x.K)} MJ and thermal ${n0(x.T)} MJ, ${gap < 0.005 ? 'within half a percent' : pct(gap, 0) + ' apart'}. ${n0(x.raw)} MJ raw.`;
+  } else if (p.mode === 'regen') {
+    const dS = x.score / c.score - 1, dT = x.rebuild / c.rebuild - 1;
+    $('biglab').textContent = 'Rebuild after collapse';
+    $('big').innerHTML = `${time(x.rebuild)}`;
+    $('sub').textContent = Math.abs(dT) < 1e-6
+      ? `The strongest combat build is already the fastest to rebuild here. Weaker side ${n0(Math.min(x.K, x.T))} MJ.`
+      : `${pct(-dT, 0)} faster than the strongest combat build (${time(c.rebuild)}), for ${pct(-dS, 0)} less strength. Weaker side ${n0(Math.min(x.K, x.T))} MJ.`;
+  } else {
+    $('biglab').textContent = 'Absolute shield strength';
+    $('big').innerHTML = `${n0(x.abs)}<small>MJ</small>`;
+    $('sub').textContent = `Every module engineered purely for MJ. Raw ${n0(x.raw)} MJ, kinetic ${n0(x.K)} MJ, thermal ${n0(x.T)} MJ.`;
+  }
+  const ghost = p.mode === 'regen' ? c : null;
+  const rows = [
+    ['Absolute', `raw ${n0(x.raw)} MJ`, x.abs, null, 'var(--abs)', ghost && ghost.abs, false],
+    ['Kinetic', pct(x.rk) + ' resist', x.K, x.rk, 'var(--kin)', ghost && ghost.K, p.mode === 'absolute'],
+    ['Thermal', pct(x.rt) + ' resist', x.T, x.rt, 'var(--thm)', ghost && ghost.T, p.mode === 'absolute'],
+    ['Explosive', pct(x.re) + ' resist', x.E, x.re, 'var(--exp)', ghost && ghost.E, true],
+  ];
+  const max = Math.max(...rows.map(rw => Math.max(rw[2], rw[5] || 0))) * 1.04;
+  $('bars').innerHTML = rows.map(([nm, sub, v, , col, gv, dim]) => `
+    <div class="bar${dim ? ' dim' : ''}"><div class="nm">${nm}<span>${sub}</span></div>
+      <div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(2)}%;background:${col}"></div>${gv ? `<div class="ghost" style="left:${(gv / max * 100).toFixed(2)}%" title="Strongest combat build: ${n0(gv)} MJ"></div>` : ''}</div>
+      <div class="val">${n0(v)} <small>MJ</small></div></div>`).join('');
+  $('legend').textContent = (ghost ? 'Dashed line: the strongest combat build, for comparison. ' : '') + (p.mode === 'absolute' ? 'Resistances were not optimized.' : 'Explosive was not optimized.') + ` HP includes ${p.sysHalfPips / 2} SYS pip${p.sysHalfPips === 2 ? '' : 's'} of damage reduction (${pct(x.pipRes)}), as EDSY shows it${p.shieldAdd ? `, and ${n0(p.shieldAdd)} MJ of Guardian reinforcement` : ''}.`;
+  const capTxt = p.powerCap ? `of ${p.powerCap} MW limit` : 'generator + boosters';
+  $('figs').innerHTML = [
+    ['Rebuild (0 → 50%)', time(x.rebuild), x.rebuild > x.rebuildIdeal + 0.5 ? `${time(x.rebuildIdeal)} if the capacitor kept up` : `${p.sysHalfPips / 2} SYS pips`],
+    ['Regen (50 → 100%)', time(x.regen), `${n1(x.gen.mod.genrate)} MJ/s while up`],
+    ['Power draw', `${x.pwr.toFixed(2)} MW`, capTxt],
+    ['Booster total', spct(x.boostTotal * 100, 1), `generator ×${(x.gen.mul).toFixed(2)} at your hull`],
+  ].map(([k, v, d]) => `<div class="fig"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join('');
+
+  // engineering plan
+  const groups = new Map();
+  for (const b of x.boosters) { const key = b.rating + '|' + b.bp + '|' + b.ex; groups.set(key, (groups.get(key) || { b, n: 0 })); groups.get(key).n++; }
+  const gs = [...groups.values()].sort((a, b) => b.n - a.n || b.b.bst - a.b.bst);
+  const g = x.gen, gm = g.mod;
+  const engTitle = (bp, ex) => `${bp ? esc(bpName(bp)) + ' <span class="x">G5</span>' : 'No blueprint'} + ${ex ? esc(exName(ex)) : 'no experimental'}`;
+  const freeEx = kind => `No ${kind} experimental helps this target, so use any utility one (${kind === 'generator' ? 'Double Braced or Stripped Down' : 'Double Braced or Flow Control'}).`;
+  const resStats = m => `<span>Kinetic <b>${spct(m.kinres)}</b></span><span>Thermal <b>${spct(m.thmres)}</b></span><span>Explosive <b>${spct(m.expres)}</b></span>`;
+  let html = `<div class="card"><div class="qty">1</div><div class="mod">${esc(genLabel)}</div><h3>${engTitle(g.bp, g.ex)}</h3>
+    <div class="stats"><span>Strength <b>×${g.mul.toFixed(3)}</b></span>${resStats(gm)}<span>Broken regen <b>${n1(gm.bgenrate)} MJ/s</b></span><span>Power <b>${gm.pwrdraw.toFixed(2)} MW</b></span><span>Distributor draw <b>${gm.genpwr.toFixed(2)} MJ/MJ</b></span></div>
+    ${g.ex ? '' : `<div class="note">${freeEx('generator')}</div>`}</div>`;
+  html += gs.map(({ b, n }) => `<div class="card"><div class="qty">${n}</div><div class="mod">0${b.rating} Shield Booster</div><h3>${engTitle(b.bp, b.ex)}</h3>
+    <div class="stats"><span>Shield boost <b>${spct(b.mod.shieldbst)}</b></span>${resStats(b.mod)}<span>Power <b>${b.mod.pwrdraw.toFixed(2)} MW</b></span></div>
+    ${b.ex ? '' : `<div class="note">${freeEx('booster')}</div>`}</div>`).join('');
+  if (!x.boosters.length) html += `<p class="note">No boosters fitted.</p>`;
+  $('cards').innerHTML = html;
+  $('plansub').textContent = `${p.ship.name}, ${genLabel}, ${x.boosters.length} booster${x.boosters.length === 1 ? '' : 's'}${p.gsr ? `, ${p.gsrCount}× ${p.gsr.size}${p.gsr.rating} Guardian Shield Reinforcement` : ''}. Boosters with the same engineering are grouped.`;
+  $('meta').textContent = `Searched ${r.stats.gens} generator and ${r.stats.boosts} booster options after pruning, ${n0(r.stats.leaves)} full builds scored, ${r.stats.elapsed} ms.`;
+  $('plain').hidden = true; $('copied').textContent = '';
+  edsyLink(p, x);
+}
+
+// ---------- outputs ----------
+function plainText() {
+  if (!current) return '';
+  const { p, r, genLabel } = current, x = r.result;
+  const line = (bp, ex) => `${bp ? bpName(bp) + ' G5' : 'No blueprint'} + ${ex ? exName(ex) : 'no experimental'}`;
+  const counts = new Map();
+  for (const b of x.boosters) { const k = `0${b.rating} Shield Booster: ${line(b.bp, b.ex)}`; counts.set(k, (counts.get(k) || 0) + 1); }
+  return [`${p.ship.name}, target: ${({ combat: 'combat strength', regen: 'rapid regeneration', absolute: 'absolute strength' })[p.mode]}`,
+    `1x ${genLabel}: ${line(x.gen.bp, x.gen.ex)}`, ...[...counts].map(([k, n]) => `${n}x ${k}`),
+    ...(p.gsr ? [`${p.gsrCount}x ${p.gsr.size}${p.gsr.rating} Guardian Shield Reinforcement (+${n0(p.shieldAdd)} MJ)`] : []),
+    `HP at ${p.sysHalfPips / 2} SYS pips (${pct(x.pipRes)} damage reduction):`,
+    `Raw ${n0(x.raw)} MJ, absolute ${n0(x.abs)} MJ, kinetic ${n0(x.K)} MJ (${pct(x.rk)}), thermal ${n0(x.T)} MJ (${pct(x.rt)}), explosive ${n0(x.E)} MJ (${pct(x.re)})`,
+    `Rebuild ${time(x.rebuild)}, regen ${time(x.regen)}, power ${x.pwr.toFixed(2)} MW`].join('\n');
+}
+$('copy').addEventListener('click', async () => {
+  const t = plainText();
+  $('plain').textContent = t; $('plain').hidden = false;
+  try { await navigator.clipboard.writeText(t); $('copied').textContent = 'Copied.'; }
+  catch (e) { $('copied').textContent = 'Copy blocked here; select the text below.'; }
+});
+
+let linkSeq = 0;
+async function edsyLink(p, x) {
+  const a = $('edsy'), seq = ++linkSeq;
+  a.hidden = true; $('edsynote').hidden = true;
+  const s = p.ship, idx = s.internal.findIndex(z => z >= p.size);
+  if (idx < 0 || typeof CompressionStream === 'undefined') return;
+  const eng = (bp, ex) => bp || ex ? { Engineering: Object.assign(bp ? { BlueprintName: DB.blueprint[bp].fd, Level: 5, Quality: 1 } : {}, ex ? { ExperimentalEffect: DB.expeffect[ex].fd } : {}) } : {};
+  const pd = DB.cpd.find(d => d.class === s.pd && d.rating === DIST.rating);
+  const mods = [
+    Object.assign({ Slot: 'PowerDistributor', Item: pd.fdname, On: true, Priority: 0 }, eng(DIST.bp, DIST.ex)),
+    Object.assign({ Slot: `Slot${String(idx + 1).padStart(2, '0')}_Size${s.internal[idx]}`, Item: p.gen.fdname, On: true, Priority: 0 }, eng(x.gen.bp, x.gen.ex)),
+    ...x.boosters.map((b, i) => Object.assign({ Slot: `TinyHardpoint${i + 1}`, Item: DB.usb.find(u => u.rating === b.rating).fdname, On: true, Priority: 0 }, eng(b.bp, b.ex))),
+  ];
+  if (p.gsr) { // place reinforcements in the smallest free internal slots that fit
+    const free = s.internal.map((z, i) => ({ z, i })).filter(o => o.i !== idx && o.z >= p.gsr.size).sort((a, b) => a.z - b.z);
+    for (const o of free.slice(0, p.gsrCount)) mods.push({ Slot: `Slot${String(o.i + 1).padStart(2, '0')}_Size${o.z}`, Item: p.gsr.fd, On: true, Priority: 0 });
+  }
+  const json = JSON.stringify({ event: 'Loadout', Ship: s.fd, ShipName: 'Shield Optimizer', ShipIdent: 'SO', Modules: mods });
+  try {
+    const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    let bin = ''; for (const byte of new Uint8Array(buf)) bin += String.fromCharCode(byte);
+    if (seq !== linkSeq) return;
+    a.href = 'https://edsy.org/#/I=' + encodeURIComponent(btoa(bin));
+    a.hidden = false;
+    $('edsynote').hidden = +$('pips').value === 4;
+  } catch (e) { /* leave the link hidden */ }
+}
+
+// ---------- boot ----------
+setSeg('gtype', st.type); setSeg('modes', st.mode); fillClass(); onShip(); syncAdv(); run();
+}
+</script>

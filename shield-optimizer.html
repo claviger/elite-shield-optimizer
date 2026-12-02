@@ -1,0 +1,805 @@
+<title>Shield Optimizer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Saira:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a tool for pilots, read like a ship's outfitting panel
+   IDEA the cockpit shield display: dark glass, HUD orange chrome, blue shield readouts
+   PICTURE four large hit-point bars (absolute, kinetic, thermal, explosive) that redraw live
+   COLOUR near-black ground, HUD orange #ff8a1f for chrome, kinetic blue, thermal red, explosive gold
+   TYPE Saira Condensed (Eurostile-like display) + Saira text
+   LAYOUT laptop: controls column left, result + engineering plan right; phone: result, controls, plan */
+:root{color-scheme:dark;--bg:#07090c;--panel:#0f1318;--panel2:#141a21;--line:#26303b;--ink:#e8edf2;--mute:#9aa7b4;--hud:#ff8a1f;--hud2:#ffb066;--kin:#55acff;--thm:#ff5d4d;--exp:#f2c94c;--abs:#d9dfe6;--bad:#ff6b5b}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Saira,system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2,h3,.disp{font-family:"Saira Condensed",Saira,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header{border-bottom:1px solid var(--line);background:linear-gradient(180deg,#120c06,var(--bg))}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 24px;padding-block:22px 16px}
+h1{font-size:clamp(32px,4.4vw,46px);color:var(--hud)}
+header p{margin:0;color:var(--mute);font-size:14px;max-width:46ch}
+.app{display:grid;gap:20px;padding-block:20px 28px;grid-template-areas:"pic" "ctrl" "plan"}
+@media(min-width:900px){.app{grid-template-columns:350px minmax(0,1fr);grid-template-areas:"ctrl pic" "ctrl plan";align-items:start}.ctrl{position:sticky;top:12px}}
+.pic{grid-area:pic}.ctrl{grid-area:ctrl}.plan{grid-area:plan}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.ctrl{display:grid;gap:14px}
+label,.lab{display:block;font-size:13px;color:var(--mute);margin-bottom:4px;font-weight:500}
+select,input[type=number]{width:100%;font:16px Saira,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:42px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--hud);outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{flex:1;font:600 14px Saira,sans-serif;color:var(--mute);background:var(--panel2);border:0;border-right:1px solid var(--line);padding:9px 4px;min-height:42px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--hud);color:#160b00}
+.seg button:hover:not([aria-pressed=true]){color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.modes{display:grid;gap:8px}
+.mode{display:block;text-align:left;width:100%;font:14px/1.35 Saira,sans-serif;color:var(--mute);background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:4px;padding:10px 12px;cursor:pointer}
+.mode b{display:block;font:700 18px "Saira Condensed",sans-serif;color:var(--ink);letter-spacing:0}
+.mode[aria-pressed=true]{border-color:var(--hud);border-left-color:var(--hud);background:#1b130b}
+.mode[aria-pressed=true] b{color:var(--hud2)}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:15px}
+details .adv{display:grid;gap:12px;margin-top:12px}
+input[type=range]{width:100%;accent-color:var(--hud);height:28px}
+.rangehead{display:flex;justify-content:space-between;gap:8px}
+.rangehead output{font-size:13px;color:var(--hud2);white-space:nowrap}
+.result{display:grid;gap:18px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px}
+.big{font-size:clamp(44px,6.5vw,72px);color:var(--ink);white-space:nowrap}
+.big small{font-size:.45em;color:var(--mute);margin-left:6px}
+.biglab{color:var(--hud2);font-weight:600;font-size:15px;margin-bottom:4px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:60ch}
+.bars{display:grid;gap:12px}
+.bar{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:6px 12px}
+.bar .nm{font:700 17px "Saira Condensed",sans-serif;line-height:1.1}
+.bar .nm span{display:block;font:500 13px Saira,sans-serif;color:var(--mute)}
+.track{position:relative;height:30px;background:repeating-linear-gradient(90deg,#141a21 0 calc(10% - 1px),#1d242d calc(10% - 1px) 10%);border-radius:3px;overflow:hidden}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:3px;transition:width .35s ease}
+.ghost{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px dashed var(--ink);opacity:.75}
+.val{font:700 20px "Saira Condensed",sans-serif;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;min-width:7ch}
+.val small{font:500 13px Saira,sans-serif;color:var(--mute)}
+.dim .fill{opacity:.45}.dim .nm{color:var(--mute)}
+.legend{font-size:13px;color:var(--mute);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.fig{background:var(--panel);padding:12px 14px}
+.fig .k{font-size:13px;color:var(--mute)}
+.fig .v{font:700 26px "Saira Condensed",sans-serif;white-space:nowrap}
+.fig .d{font-size:13px;color:var(--mute)}
+.over{color:var(--bad)!important}
+.warn{border:1px solid var(--bad);background:#2a0f0c;color:#ffd9d4;border-radius:6px;padding:12px 14px;margin:0}
+.plan h2{font-size:28px;margin-bottom:4px}
+.plan>p{color:var(--mute);margin:0 0 12px}
+.cards{display:grid;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
+.card .qty{grid-row:span 3;font:700 40px/1 "Saira Condensed",sans-serif;color:var(--hud);min-width:1.6em;text-align:center;padding-top:2px}
+.card .mod{font-size:14px;color:var(--mute)}
+.card h3{font-size:22px}
+.card h3 .x{color:var(--hud2)}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-top:4px}
+.stats span{white-space:nowrap}
+.stats b{font-weight:600}
+.note{font-size:13px;color:var(--mute)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+.btn{font:600 15px Saira,sans-serif;background:var(--hud);color:#160b00;border:0;border-radius:4px;padding:10px 16px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.alt{background:transparent;color:var(--hud2);border:1px solid var(--hud)}
+.btn:hover{filter:brightness(1.1)}
+#copied{font-size:13px;color:var(--mute)}
+pre{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:12px;font-size:13px;white-space:pre-wrap;overflow-x:auto;margin:10px 0 0}
+.method{border-top:1px solid var(--line);padding-block:28px 40px}
+.method .cols{display:grid;gap:18px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.method h2{font-size:26px;color:var(--hud);margin-bottom:12px}
+.method h3{font-size:19px;margin:0 0 4px}
+.method p{margin:0 0 12px;color:#c3ccd5;font-size:15px}
+.method code{font-size:13px;color:var(--hud2)}
+.method a{color:var(--hud2)}
+.busy{opacity:.55;transition:opacity .15s}
+@media(max-width:600px){.bar{grid-template-columns:78px minmax(0,1fr);}.bar .val{grid-column:2;text-align:left}.card .qty{font-size:32px}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+
+<header><div class="wrap">
+  <h1>Shield Optimizer</h1>
+  <p>Picks the Grade 5 blueprint and experimental effect for your shield generator and every booster. Stats use EDSY's formulas.</p>
+</div></header>
+
+<main class="wrap app">
+  <section class="pic panel result" id="result" aria-live="polite">
+    <div class="head">
+      <div><div class="biglab" id="biglab">Weaker of kinetic / thermal</div><div class="big disp" id="big">–</div></div>
+    </div>
+    <p class="sub" id="sub"></p>
+    <p class="warn" id="warn" hidden></p>
+    <div class="bars" id="bars"></div>
+    <p class="legend" id="legend"></p>
+    <div class="figs" id="figs"></div>
+  </section>
+
+  <form class="ctrl panel" id="form" autocomplete="off">
+    <div>
+      <label for="ship">Ship</label>
+      <select id="ship"></select>
+      <p class="hint" id="shipinfo"></p>
+    </div>
+    <div>
+      <span class="lab">Shield generator</span>
+      <div class="seg" id="gtype" role="group" aria-label="Generator type">
+        <button type="button" data-v="standard">Standard</button><button type="button" data-v="biweave">Bi-Weave</button><button type="button" data-v="prismatic">Prismatic</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="gsize">Size</label><select id="gsize"></select></div>
+        <div><label for="gclass">Class</label><select id="gclass"></select></div>
+      </div>
+      <p class="hint" id="ginfo"></p>
+    </div>
+    <div>
+      <span class="lab">Shield boosters</span>
+      <div class="row">
+        <div><label for="bcount">How many</label><select id="bcount"></select></div>
+        <div><label for="bclass">Class</label><select id="bclass"><option value="A">A</option><option value="E">E</option><option value="auto">Auto (A or E)</option></select></div>
+      </div>
+    </div>
+    <div>
+      <span class="lab">Guardian shield reinforcement</span>
+      <div class="row">
+        <div><label for="gsr">Module</label><select id="gsr"></select></div>
+        <div><label for="gsrn">How many</label><select id="gsrn"></select></div>
+      </div>
+      <p class="hint">Flat MJ added after every multiplier, which shifts the best build toward resistances. Not counted in the power limit.</p>
+    </div>
+    <div>
+      <label for="pips">SYS pips</label>
+      <select id="pips"></select>
+      <p class="hint">Sets the pip damage reduction in the HP figures (EDSY shows 2 pips by default) and the rebuild time. It never changes the combat or absolute pick.</p>
+    </div>
+    <div>
+      <label for="cap">Max power draw, MW (optional)</label>
+      <input type="number" id="cap" min="0" step="0.01" placeholder="No limit" inputmode="decimal">
+      <p class="hint">Shield generator plus boosters. With a limit set, Auto mixes A and E boosters to fit it.</p>
+    </div>
+    <div>
+      <span class="lab">Optimize for</span>
+      <div class="modes" id="modes">
+        <button type="button" class="mode" data-v="combat"><b>Combat strength</b>Most kinetic and thermal hit points, kept close together. Explosive ignored.</button>
+        <button type="button" class="mode" data-v="regen"><b>Rapid regeneration</b>Emphasize resistance over absolute strength. Good for long fights or Shield Cell Batteries.</button>
+        <button type="button" class="mode" data-v="absolute"><b>Absolute strength</b>Most Absolute MJ, designed for PvP and Anti-Xeno combat.</button>
+      </div>
+    </div>
+    <details id="adv">
+      <summary>Tuning</summary>
+      <div class="adv">
+        <div id="balbox">
+          <div class="rangehead"><label for="bal">Kinetic / thermal balance</label><output id="balout"></output></div>
+          <input type="range" id="bal" min="0" max="0.5" step="0.05" value="0.1">
+          <p class="hint">Left: maximize the weaker side. Right: maximize hit points against 50/50 mixed fire, even if one side pulls ahead.</p>
+        </div>
+        <div id="tolbox">
+          <div class="rangehead"><label for="tol">Strength you'll give up for speed</label><output id="tolout"></output></div>
+          <input type="range" id="tol" min="0" max="40" step="1" value="15">
+        </div>
+      </div>
+    </details>
+  </form>
+
+  <section class="plan" id="plan">
+    <h2>Engineering plan</h2>
+    <p id="plansub"></p>
+    <div class="cards" id="cards"></div>
+    <div class="actions">
+      <a class="btn" id="edsy" href="#" target="_blank" rel="noopener" hidden>Open this build in EDSY</a>
+      <button type="button" class="btn alt" id="copy">Copy as text</button>
+      <span id="copied" role="status"></span>
+    </div>
+    <p class="note" id="edsynote" hidden>EDSY opens builds at 2 SYS pips, so its HP and rebuild figures will differ until you set the same pips there.</p>
+    <pre id="plain" hidden></pre>
+    <p class="note" id="meta"></p>
+  </section>
+</main>
+
+<section class="method"><div class="wrap">
+  <h2>How it works</h2>
+  <div class="cols">
+    <div>
+      <h3>The numbers</h3>
+      <p>Shield MJ = ship base shield × generator multiplier × (1 + sum of booster boosts). The multiplier comes from the generator's mass curve at your hull mass, so Enhanced Low Power's lower optimal mass changes it.</p>
+      <p>Booster resistances multiply together, then anything past 30% counts half (capped at 65%). The generator's own resistance applies on top with no penalty. Kinetic HP = MJ ÷ (1 − kinetic resistance).</p>
+      <p>Rebuild time is EDSY's: a 16 s delay, then broken-regen up to 50%, slowed if the SYS capacitor can't feed it. Regen is 50% to 100% while the shield is up.</p>
+    </div>
+    <div>
+      <h3>The search</h3>
+      <p>Every G5 blueprint and experimental pair is tried on the generator (45 combinations) and on each booster (42 per class). Boosters are interchangeable, so each set is counted once. Options that are worse on every stat that matters for your target are dropped, then a branch-and-bound search finds the true best build. It isn't sampled or guessed.</p>
+      <p><b>Combat</b> scores a build as (1 − w) × weaker of kinetic/thermal HP + w × HP against 50/50 mixed fire, with w from the balance slider (default 0.1).</p>
+      <p><b>Rapid regeneration</b> finds the fastest rebuild among builds whose combat score is within your tolerance of the best possible.</p>
+    </div>
+    <div>
+      <h3>Assumptions</h3>
+      <p>Engineering is Grade 5 at full roll. HP figures include SYS-pip damage reduction the way EDSY shows them (33.3% at 2 pips, 60% at 4), which scales every damage type equally. Guardian Shield Reinforcement MJ is added after all multipliers, as in EDSY. Power draw counts only the generator and boosters. Rebuild and regen times assume an A-rated Charge Enhanced G5 + Super Conduits power distributor sized for the ship.</p>
+      <p>Module and blueprint data come from <a href="https://github.com/taleden/EDSY" target="_blank" rel="noopener">EDSY</a> (data updated 2026-11-21). Spot-checked against EDSY 4.24.2.4: shield MJ, resistances, rebuild and regen times matched on three engineered test builds.</p>
+      <p class="note">Portions derived from EDSY by taleden, used under <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>; this tool is under the same license. Elite Dangerous game data is the property of Frontier Developments plc. Not endorsed by or affiliated with Frontier Developments.</p>
+    </div>
+  </div>
+</div></section>
+
+<script>
+// Shield optimizer engine. Formulas follow EDSY (github.com/taleden/EDSY, edsy.js):
+//   getMassCurveMultiplier, getEffectiveDamageResistance, getEffectiveShieldBoostMultiplier,
+//   engineering modifier stacking (getAttrValue / getAttrModifierSum), updateUIStatsShd rebuild time.
+// All engineering is Grade 5 at full roll.
+// Portions derived from EDSY, copyright (c) 2015-2025 taleden, CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/).
+// Elite Dangerous game logic and data are the property of Frontier Developments plc.
+(function (root) {
+  'use strict';
+
+  // attribute metadata we need from EDSY's attribute table
+  const MODMOD = { kinres: -100, thmres: -100, expres: -100, shieldbst: 100 };
+  const LIMITS = { kinres: [-1000, 100], thmres: [-1000, 100], expres: [-1000, 100], shieldbst: [-100, Infinity] };
+  const MODIFIABLE = {
+    isg: ['mass', 'pwrdraw', 'genoptmass', 'genoptmul', 'genrate', 'bgenrate', 'genpwr', 'kinres', 'thmres', 'expres'],
+    usb: ['mass', 'pwrdraw', 'shieldbst', 'kinres', 'thmres', 'expres'],
+    cpd: ['mass', 'pwrdraw', 'syscap', 'syschg'],
+  };
+  const MAX_POWER_DIST = 8; // half-pips
+  const MAX_TOLERANCE = 0.4; // regen mode: max strength sacrifice the UI allows
+
+  function modSum(a, b) { // getAttrModifierSum for modmod and standard attrs
+    if (!a || !b) return b || a || 0;
+    return (1 + a) * (1 + b) - 1;
+  }
+  function applyMod(attr, value, m) { // getAttrValue
+    if (!m) return value;
+    const mm = MODMOD[attr];
+    if (mm) value = ((1 + value / mm) * (1 + m) - 1) * mm;
+    else value = value * (1 + m);
+    const lim = LIMITS[attr] || [0, Infinity];
+    return Math.min(Math.max(value, lim[0]), lim[1]);
+  }
+
+  // Returns a copy of `mod` with G5 blueprint + experimental applied.
+  function engineer(mtype, mod, bp, ex) {
+    const out = Object.assign({}, mod);
+    const m = {};
+    for (const attr of MODIFIABLE[mtype]) {
+      const div = MODMOD[attr] || 100;
+      const mb = bp && bp[attr] !== undefined ? bp[attr] / div : 0;
+      const me = ex && ex[attr] !== undefined ? ex[attr] / div : 0;
+      m[attr] = modSum(me, mb);
+    }
+    if (mtype === 'isg') { // related modifiers (getRelatedAttrModifier)
+      m.genminmul = m.genoptmul; m.genmaxmul = m.genoptmul;
+      m.genminmass = m.genoptmass; m.genmaxmass = Math.max(0, m.genoptmass);
+    }
+    for (const attr in m) if (out[attr] !== undefined) out[attr] = applyMod(attr, out[attr], m[attr]);
+    return out;
+  }
+
+  function massCurve(mass, minMass, optMass, maxMass, minMul, optMul, maxMul) {
+    return (minMul + Math.pow(Math.min(1.0, (maxMass - mass) / (maxMass - minMass)),
+      Math.log((optMul - minMul) / (maxMul - minMul)) / (optMass == minMass ? 1 : Math.log((maxMass - optMass) / (maxMass - minMass)))) * (maxMul - minMul));
+  }
+
+  // EDSY getEffectiveDamageResistance(0, boosterRes, generatorRes), in fractions.
+  // boosterDmg = product of booster damage multipliers (1 - res).
+  function shieldRes(boosterDmg, genRes) {
+    const expected = (1 - boosterDmg) * 100;
+    const penalized = 30 + (expected - 30) / 70 * 35;
+    const actual = penalized >= 30 ? penalized : expected;
+    return 1 - (1 - genRes) * (1 - actual / 100);
+  }
+
+  // Rebuild (broken -> 50%, +16 s delay) and regen (50 -> 100%) times, EDSY updateUIStatsShd.
+  function shieldTimes(raw, gen, dist, sysHalfPips) {
+    const sysMul = Math.pow(sysHalfPips / MAX_POWER_DIST, 1.1);
+    const bgen = gen.bgenrate, genpwr = gen.genpwr;
+    let rebuild, regen;
+    if (!dist) {
+      rebuild = 16 + raw / 2 / bgen;
+      regen = raw / 2 / gen.genrate;
+    } else {
+      const fast = Math.min(raw / 2 / bgen, dist.syscap / Math.max(0, bgen * genpwr - dist.syschg * sysMul));
+      const slow = (raw / 2 - bgen * fast) / Math.min(bgen, (dist.syschg * sysMul) / genpwr);
+      rebuild = 16 + fast + slow;
+      regen = (raw / 2) / Math.min(gen.genrate, (dist.syschg * sysMul) / genpwr);
+    }
+    return { rebuild, regen };
+  }
+
+  // ---------- option generation ----------
+  function generatorOptions(DB, gen, hullMass, baseShield) {
+    const bps = [null, 'isg_elp', 'isg_kr', 'isg_rf', 'isg_tr'];
+    const exs = [null, 'isgx_db', 'isgx_fc', 'isgx_fb', 'isgx_hc', 'isgx_ld', 'isgx_mw', 'isgx_sd', 'isgx_tb'];
+    const opts = [];
+    for (const b of bps) for (const x of exs) {
+      const e = engineer('isg', gen, b && DB.blueprint[b], x && DB.expeffect[x]);
+      if (e.genmaxmass < hullMass) continue;
+      const mul = massCurve(hullMass, e.genminmass, e.genoptmass, e.genmaxmass, e.genminmul, e.genoptmul, e.genmaxmul) / 100;
+      opts.push({
+        bp: b, ex: x, mod: e,
+        mul, base: baseShield * mul,
+        kin: e.kinres / 100, thm: e.thmres / 100, exp: e.expres / 100,
+        bgen: e.bgenrate, genpwr: e.genpwr, pwr: e.pwrdraw,
+      });
+    }
+    return opts;
+  }
+
+  function boosterOptions(DB, ratings) {
+    const bps = [null, 'usb_hd', 'usb_ra', 'usb_kr', 'usb_tr', 'usb_br'];
+    const exs = [null, 'usbx_sc', 'usbx_fb', 'usbx_tb', 'usbx_bb', 'usbx_fc', 'usbx_db'];
+    const opts = [];
+    for (const r of ratings) {
+      const base = DB.usb.find(u => u.rating === r);
+      for (const b of bps) for (const x of exs) {
+        const e = engineer('usb', base, b && DB.blueprint[b], x && DB.expeffect[x]);
+        opts.push({
+          rating: r, bp: b, ex: x, mod: e,
+          bst: e.shieldbst / 100,
+          dk: 1 - e.kinres / 100, dt: 1 - e.thmres / 100, de: 1 - e.expres / 100,
+          pwr: e.pwrdraw,
+        });
+      }
+    }
+    return opts;
+  }
+
+  // Generic Pareto pruning. dims: array of [key, dir] with dir +1 (higher better), -1 (lower better),
+  // or 0 (must be equal to dominate). Ties keep the earliest element.
+  function prune(list, dims) {
+    const EPS = 1e-12;
+    const keep = [];
+    outer: for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      for (let j = 0; j < list.length; j++) {
+        if (i === j) continue;
+        const b = list[j];
+        let allGE = true, anyGT = false;
+        for (const [k, dir] of dims) {
+          const d = (b[k] - a[k]) * (dir || 1);
+          if (dir === 0) { if (Math.abs(d) > EPS) { allGE = false; break; } continue; }
+          if (d < -EPS) { allGE = false; break; }
+          if (d > EPS) anyGT = true;
+        }
+        if (allGE && (anyGT || j < i)) continue outer; // b dominates a (or equal and earlier)
+      }
+      keep.push(a);
+    }
+    return keep;
+  }
+
+  // ---------- evaluation ----------
+  // EDSY getPipDamageResistance: damage reduction from SYS pips, applied to every damage type.
+  function pipResistance(sysHalfPips) { return 0.6 * Math.pow((sysHalfPips || 0) / MAX_POWER_DIST, 0.85); }
+
+  // add = flat MJ from Guardian Shield Reinforcements (EDSY adds shieldrnf after all multipliers).
+  // pipRes scales HP like EDSY's displayed figures; it never changes which build wins.
+  function evaluate(g, S, Pk, Pt, Pe, add, pipRes) {
+    const raw = g.base * (1 + S) + (add || 0);
+    const rk = shieldRes(Pk, g.kin), rt = shieldRes(Pt, g.thm), re = shieldRes(Pe, g.exp);
+    const pm = 1 / (1 - (pipRes || 0));
+    const K0 = raw / (1 - rk), T0 = raw / (1 - rt);
+    return { raw, abs: raw * pm, K: K0 * pm, T: T0 * pm, E: raw / (1 - re) * pm, K0, T0, rk, rt, re };
+  }
+
+  function strengthScore(mode, w, raw, K, T) {
+    const mn = Math.min(K, T), hm = 2 / (1 / K + 1 / T);
+    if (mode === 'absolute') return raw + 1e-4 * hm;
+    return (1 - w) * mn + w * hm;
+  }
+
+  // ---------- search ----------
+  // params: { DB, ship:{shields,mass}, gen (base module), boosterCount, boosterClass:'A'|'E'|'auto',
+  //           powerCap (number|null), mode:'combat'|'regen'|'absolute', balance w in [0,1],
+  //           dist (engineered distributor or null), sysHalfPips }
+  function optimize(p) {
+    const t0 = Date.now();
+    const DB = p.DB, n = p.boosterCount | 0;
+    const cap = (p.powerCap > 0) ? p.powerCap : Infinity;
+    const hasCap = isFinite(cap);
+    const regen = p.mode === 'regen';
+    const w = p.balance;
+    const add = p.shieldAdd > 0 ? +p.shieldAdd : 0;
+
+    let gens = generatorOptions(DB, p.gen, p.ship.mass, p.ship.shields);
+    if (!gens.length) return { error: 'mass', elapsed: Date.now() - t0 };
+
+    let ratings = p.boosterClass === 'auto' ? ['A', 'E'] : [p.boosterClass];
+    let boosts = boosterOptions(DB, ratings);
+
+    // Auto: if even the hungriest all-A build fits the cap, E boosters can never help.
+    if (p.boosterClass === 'auto') {
+      const maxGen = Math.max(...gens.map(g => g.pwr));
+      const maxA = Math.max(...boosts.filter(b => b.rating === 'A').map(b => b.pwr));
+      if (!hasCap || maxGen + n * maxA <= cap) boosts = boosts.filter(b => b.rating === 'A');
+    }
+
+    // Pareto pruning (only safe with respect to the objective in use).
+    // Explosive resistance is only a tie-breaker: sort so better-explosive options come first,
+    // and prune() keeps the earliest of exact ties.
+    gens.sort((a, b) => b.exp - a.exp);
+    boosts.sort((a, b) => a.de - b.de);
+    const gDims = regen
+      ? [['mul', 0], ['kin', 1], ['thm', 1], ['bgen', 1], ['genpwr', -1]]
+      : [['mul', 1], ['kin', 1], ['thm', 1]];
+    const bDims = regen
+      ? [['bst', 0], ['dk', -1], ['dt', -1]]
+      : [['bst', 1], ['dk', -1], ['dt', -1]];
+    if (hasCap) { gDims.push(['pwr', -1]); bDims.push(['pwr', -1]); }
+    gens = prune(gens, gDims);
+    boosts = prune(boosts, bDims);
+    boosts.sort((a, b) => a.pwr - b.pwr);
+
+    const k = boosts.length;
+    const bst = Float64Array.from(boosts, b => b.bst), dk = Float64Array.from(boosts, b => b.dk);
+    const dt = Float64Array.from(boosts, b => b.dt), bp = Float64Array.from(boosts, b => b.pwr);
+    // suffix optimistic values for branch-and-bound
+    const sMaxB = new Float64Array(k + 1).fill(-Infinity), sMinB = new Float64Array(k + 1).fill(Infinity);
+    const sMinK = new Float64Array(k + 1).fill(Infinity), sMinT = new Float64Array(k + 1).fill(Infinity);
+    for (let i = k - 1; i >= 0; i--) {
+      sMaxB[i] = Math.max(sMaxB[i + 1], bst[i]); sMinB[i] = Math.min(sMinB[i + 1], bst[i]);
+      sMinK[i] = Math.min(sMinK[i + 1], dk[i]); sMinT[i] = Math.min(sMinT[i + 1], dt[i]);
+    }
+    const R = n + 1, powK = new Float64Array((k + 1) * R), powT = new Float64Array((k + 1) * R);
+    for (let i = 0; i <= k; i++) for (let r = 0; r <= n; r++) {
+      powK[i * R + r] = i < k ? Math.pow(sMinK[i], r) : 1; powT[i * R + r] = i < k ? Math.pow(sMinT[i], r) : 1;
+    }
+
+    let best = null, bestScore = -Infinity, bestTime = Infinity;
+    // regen: minimize rebuild time subject to strength >= (1 - tolerance) x best combat strength.
+    // The combat optimum comes from the (fast) combat search and also seeds the incumbent.
+    let floor = -Infinity, combat = null;
+    if (regen) {
+      combat = optimize(Object.assign({}, p, { mode: 'combat', onProgress: null }));
+      if (combat.error) return combat;
+      floor = (1 - p.tolerance) * combat.result.score - 1e-6;
+      best = combat.chosen; bestScore = combat.result.score; bestTime = combat.result.rebuild;
+    }
+
+    const pick = new Int32Array(Math.max(n, 1));
+    const isAbs = p.mode === 'absolute', w1 = 1 - w, w2 = 2 * w;
+    let leaves = 0, g, budget, gBase = 0, gK = 1, gT = 1, bgen = 1, C1 = Infinity, C2 = 1;
+    const dist = p.dist, sysMul = Math.pow((p.sysHalfPips || 0) / 8, 1.1);
+
+    // damage multiplier after generator + penalized booster stacking (EDSY getEffectiveDamageResistance)
+    function dmg(P, gd) {
+      const ex = 1 - P;
+      return gd * (1 - (ex >= 0.3 ? 0.3 + (ex - 0.3) * 0.5 : ex));
+    }
+    function score(raw, dK, dT) {
+      if (isAbs) return raw * (1 + 2e-4 / (dK + dT));
+      return raw * (w1 / (dK > dT ? dK : dT) + w2 / (dK + dT));
+    }
+    function rebuild(raw) { // EDSY: 16 s delay + fast phase (capacitor) + slow phase (distributor-limited)
+      const half = raw * 0.5, fast = Math.min(half / bgen, C1);
+      return 16 + fast + (half - bgen * fast) / C2;
+    }
+
+    function rec(idx, depth, S, Pk, Pt, pwr) {
+      const r = n - depth;
+      if (r === 0) {
+        leaves++;
+        const raw = gBase * (1 + S) + add, sc = score(raw, dmg(Pk, gK), dmg(Pt, gT));
+        if (regen) {
+          if (sc < floor) return;
+          const tm = rebuild(raw);
+          if (tm < bestTime - 1e-9 || (tm <= bestTime + 1e-9 && sc > bestScore + 1e-9)) {
+            bestTime = tm; bestScore = sc;
+            best = { score: sc, gen: g, boosters: Array.from(pick.subarray(0, n), i => boosts[i]) };
+          }
+        } else if (sc > bestScore + 1e-9) {
+          bestScore = sc;
+          best = { score: sc, gen: g, boosters: Array.from(pick.subarray(0, n), i => boosts[i]) };
+        }
+        return;
+      }
+      // branch-and-bound on optimistic aggregates of the remaining r picks
+      const rawHi = gBase * (1 + S + r * sMaxB[idx]) + add;
+      const scUB = score(rawHi, dmg(Pk * powK[idx * R + r], gK), dmg(Pt * powT[idx * R + r], gT));
+      if (regen) {
+        if (scUB < floor) return;
+        // strength is linear in raw for fixed resistances, so reaching the floor needs at least
+        // raw >= floor / c; rebuild time is increasing in raw, which gives a lower bound on time.
+        const rawNeed = Math.max(gBase * (1 + S + r * sMinB[idx]) + add, floor * rawHi / scUB);
+        if (rebuild(rawNeed) > bestTime + 1e-9) return;
+      } else if (scUB <= bestScore + 1e-9) return;
+      for (let i = idx; i < k; i++) {
+        if (pwr + r * bp[i] > budget + 1e-9) break; // options sorted by power ascending
+        pick[depth] = i;
+        rec(i, depth + 1, S + bst[i], Pk * dk[i], Pt * dt[i], pwr + bp[i]);
+      }
+    }
+    function setGen(gg) {
+      g = gg; budget = cap - g.pwr; gBase = g.base; gK = 1 - g.kin; gT = 1 - g.thm; bgen = g.bgen;
+      if (dist) {
+        C1 = dist.syscap / Math.max(0, bgen * g.genpwr - dist.syschg * sysMul);
+        C2 = Math.min(bgen, dist.syschg * sysMul / g.genpwr);
+      } else { C1 = Infinity; C2 = bgen; }
+    }
+
+    // order generators so good incumbents appear early
+    const gOrder = gens.map(gg => {
+      setGen(gg);
+      const ub = k ? score(gBase * (1 + n * sMaxB[0]) + add, dmg(powK[n], gK), dmg(powT[n], gT)) : score(gBase + add, gK, gT);
+      return { gg, key: regen ? rebuild(gBase * (1 + n * (k ? sMinB[0] : 0)) + add) : -ub };
+    }).sort((a, b) => a.key - b.key);
+
+    let done = 0;
+    for (const { gg } of gOrder) {
+      setGen(gg);
+      if (budget >= -1e-9) rec(0, 0, 0, 1, 1, g.pwr);
+      if (p.onProgress) p.onProgress(++done / gOrder.length);
+    }
+
+    if (!best) return { error: 'power', elapsed: Date.now() - t0 };
+    const chosen = best;
+    return {
+      result: describe(p, chosen),
+      chosen,
+      combat: combat ? combat.result : null,
+      boosts, stats: { gens: gens.length, boosts: k, leaves, elapsed: Date.now() - t0 },
+    };
+  }
+
+  // Full stats for a chosen configuration.
+  function describe(p, c) {
+    const g = c.gen;
+    let S = 0, Pk = 1, Pt = 1, Pe = 1;
+    const bl = c.boosters;
+    for (const b of bl) { S += b.bst; Pk *= b.dk; Pt *= b.dt; Pe *= b.de; }
+    const pipRes = pipResistance(p.sysHalfPips);
+    const ev = evaluate(g, S, Pk, Pt, Pe, p.shieldAdd > 0 ? +p.shieldAdd : 0, pipRes);
+    const tm = shieldTimes(ev.raw, g.mod, p.dist, p.sysHalfPips);
+    const tmIdeal = shieldTimes(ev.raw, g.mod, null, 8);
+    const pwr = g.pwr + bl.reduce((a, b) => a + b.pwr, 0);
+    return {
+      gen: g, boosters: bl,
+      raw: ev.raw, abs: ev.abs, K: ev.K, T: ev.T, E: ev.E, pipRes,
+      rk: ev.rk, rt: ev.rt, re: ev.re,
+      boostTotal: S,
+      rebuild: tm.rebuild, regen: tm.regen, rebuildIdeal: tmIdeal.rebuild,
+      pwr, // score stays on the pip-free basis the search uses, so regen's tolerance floor compares like with like
+      score: strengthScore(p.mode === 'absolute' ? 'absolute' : 'combat', p.balance, ev.raw, ev.K0, ev.T0),
+    };
+  }
+
+  function engineerDistributor(DB, size, rating, bpId, exId) {
+    const base = DB.cpd.find(d => d.class === size && d.rating === rating);
+    if (!base) return null;
+    return engineer('cpd', base, bpId && DB.blueprint[bpId], exId && DB.expeffect[exId]);
+  }
+
+  const api = { engineer, massCurve, shieldRes, pipResistance, shieldTimes, generatorOptions, boosterOptions, prune, evaluate, optimize, describe, engineerDistributor, strengthScore };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ShieldEngine = api;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
+{
+const DB = {"isg":[{"type":"standard","class":1,"rating":"E","pwrdraw":0.72,"genminmass":13,"genoptmass":25,"genmaxmass":63,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size1_Class1"},{"type":"standard","class":1,"rating":"D","pwrdraw":0.96,"genminmass":13,"genoptmass":25,"genmaxmass":63,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size1_Class2"},{"type":"standard","class":1,"rating":"C","pwrdraw":1.2,"genminmass":13,"genoptmass":25,"genmaxmass":63,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size1_Class3"},{"type":"standard","class":1,"rating":"A","pwrdraw":1.68,"genminmass":13,"genoptmass":25,"genmaxmass":63,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size1_Class5"},{"type":"standard","class":2,"rating":"E","pwrdraw":0.9,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class1"},{"type":"standard","class":2,"rating":"D","pwrdraw":1.2,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class2"},{"type":"standard","class":2,"rating":"C","pwrdraw":1.5,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class3"},{"type":"standard","class":2,"rating":"B","pwrdraw":1.8,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class4"},{"type":"standard","class":2,"rating":"A","pwrdraw":2.1,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1,"bgenrate":1.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class5"},{"type":"standard","class":3,"rating":"E","pwrdraw":1.08,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1,"bgenrate":1.87,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class1"},{"type":"standard","class":3,"rating":"D","pwrdraw":1.44,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1,"bgenrate":1.87,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class2"},{"type":"standard","class":3,"rating":"C","pwrdraw":1.8,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1,"bgenrate":1.87,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class3"},{"type":"standard","class":3,"rating":"B","pwrdraw":2.16,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":1,"bgenrate":1.87,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class4"},{"type":"standard","class":3,"rating":"A","pwrdraw":2.52,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1,"bgenrate":1.87,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class5"},{"type":"standard","class":4,"rating":"E","pwrdraw":1.32,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1,"bgenrate":2.53,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class1"},{"type":"standard","class":4,"rating":"D","pwrdraw":1.76,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1,"bgenrate":2.53,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class2"},{"type":"standard","class":4,"rating":"C","pwrdraw":2.2,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1,"bgenrate":2.53,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class3"},{"type":"standard","class":4,"rating":"B","pwrdraw":2.64,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":1,"bgenrate":2.53,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class4"},{"type":"standard","class":4,"rating":"A","pwrdraw":3.08,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1,"bgenrate":2.53,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class5"},{"type":"standard","class":5,"rating":"E","pwrdraw":1.56,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1,"bgenrate":3.75,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class1"},{"type":"standard","class":5,"rating":"D","pwrdraw":2.08,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1,"bgenrate":3.75,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class2"},{"type":"standard","class":5,"rating":"C","pwrdraw":2.6,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1,"bgenrate":3.75,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class3"},{"type":"standard","class":5,"rating":"B","pwrdraw":3.12,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":1,"bgenrate":3.75,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class4"},{"type":"standard","class":5,"rating":"A","pwrdraw":3.64,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1,"bgenrate":3.75,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class5"},{"type":"standard","class":6,"rating":"E","pwrdraw":1.86,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1.3,"bgenrate":5.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class1"},{"type":"standard","class":6,"rating":"D","pwrdraw":2.48,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1.3,"bgenrate":5.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class2"},{"type":"standard","class":6,"rating":"C","pwrdraw":3.1,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1.3,"bgenrate":5.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class3"},{"type":"standard","class":6,"rating":"B","pwrdraw":3.72,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":1.3,"bgenrate":5.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class4"},{"type":"standard","class":6,"rating":"A","pwrdraw":4.34,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1.3,"bgenrate":5.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class5"},{"type":"standard","class":7,"rating":"E","pwrdraw":2.1,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":1.8,"bgenrate":7.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class1"},{"type":"standard","class":7,"rating":"D","pwrdraw":2.8,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1.8,"bgenrate":7.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class2"},{"type":"standard","class":7,"rating":"C","pwrdraw":3.5,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":1.8,"bgenrate":7.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class3"},{"type":"standard","class":7,"rating":"B","pwrdraw":4.2,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":1.8,"bgenrate":7.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class4"},{"type":"standard","class":7,"rating":"A","pwrdraw":4.9,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":1.8,"bgenrate":7.33,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class5"},{"type":"standard","class":8,"rating":"E","pwrdraw":2.4,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":30,"genoptmul":80,"genmaxmul":130,"genrate":2.4,"bgenrate":9.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class1"},{"type":"standard","class":8,"rating":"D","pwrdraw":3.2,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":2.4,"bgenrate":9.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class2"},{"type":"standard","class":8,"rating":"C","pwrdraw":4,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":50,"genoptmul":100,"genmaxmul":150,"genrate":2.4,"bgenrate":9.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class3"},{"type":"standard","class":8,"rating":"B","pwrdraw":4.8,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":60,"genoptmul":110,"genmaxmul":160,"genrate":2.4,"bgenrate":9.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class4"},{"type":"standard","class":8,"rating":"A","pwrdraw":5.6,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":70,"genoptmul":120,"genmaxmul":170,"genrate":2.4,"bgenrate":9.6,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class5"},{"type":"biweave","class":1,"rating":"C","pwrdraw":1.2,"genminmass":13,"genoptmass":25,"genmaxmass":63,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1.8,"bgenrate":2.4,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size1_Class3_Fast"},{"type":"biweave","class":2,"rating":"C","pwrdraw":1.5,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1.8,"bgenrate":2.4,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class3_Fast"},{"type":"biweave","class":3,"rating":"C","pwrdraw":1.8,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1.8,"bgenrate":2.8,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class3_Fast"},{"type":"biweave","class":4,"rating":"C","pwrdraw":2.2,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":1.8,"bgenrate":3.8,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class3_Fast"},{"type":"biweave","class":5,"rating":"C","pwrdraw":2.6,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":2.2,"bgenrate":5.63,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class3_Fast"},{"type":"biweave","class":6,"rating":"C","pwrdraw":3.1,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":3.2,"bgenrate":8,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class3_Fast"},{"type":"biweave","class":7,"rating":"C","pwrdraw":3.5,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":4.4,"bgenrate":11,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class3_Fast"},{"type":"biweave","class":8,"rating":"C","pwrdraw":4,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":40,"genoptmul":90,"genmaxmul":140,"genrate":5.8,"bgenrate":14.4,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class3_Fast"},{"type":"prismatic","class":1,"rating":"A","pwrdraw":2.52,"genminmass":13,"genoptmass":25,"genmaxmass":63,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1,"bgenrate":1.2,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size1_Class5_Strong"},{"type":"prismatic","class":2,"rating":"A","pwrdraw":3.15,"genminmass":28,"genoptmass":55,"genmaxmass":138,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1,"bgenrate":1.2,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size2_Class5_Strong"},{"type":"prismatic","class":3,"rating":"A","pwrdraw":3.78,"genminmass":83,"genoptmass":165,"genmaxmass":413,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1,"bgenrate":1.3,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size3_Class5_Strong"},{"type":"prismatic","class":4,"rating":"A","pwrdraw":4.62,"genminmass":143,"genoptmass":285,"genmaxmass":713,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1,"bgenrate":1.66,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size4_Class5_Strong"},{"type":"prismatic","class":5,"rating":"A","pwrdraw":5.46,"genminmass":203,"genoptmass":405,"genmaxmass":1013,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1,"bgenrate":2.34,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size5_Class5_Strong"},{"type":"prismatic","class":6,"rating":"A","pwrdraw":6.51,"genminmass":270,"genoptmass":540,"genmaxmass":1350,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1,"bgenrate":3.2,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size6_Class5_Strong"},{"type":"prismatic","class":7,"rating":"A","pwrdraw":7.35,"genminmass":530,"genoptmass":1060,"genmaxmass":2650,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1.1,"bgenrate":4.25,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size7_Class5_Strong"},{"type":"prismatic","class":8,"rating":"A","pwrdraw":8.4,"genminmass":900,"genoptmass":1800,"genmaxmass":4500,"genminmul":100,"genoptmul":150,"genmaxmul":200,"genrate":1.4,"bgenrate":5.4,"genpwr":0.6,"kinres":40,"thmres":-20,"expres":50,"fdname":"Int_ShieldGenerator_Size8_Class5_Strong"}],"usb":[{"rating":"E","pwrdraw":0.2,"shieldbst":4,"kinres":0,"thmres":0,"expres":0,"fdname":"Hpt_ShieldBooster_Size0_Class1"},{"rating":"A","pwrdraw":1.2,"shieldbst":20,"kinres":0,"thmres":0,"expres":0,"fdname":"Hpt_ShieldBooster_Size0_Class5"}],"cpd":[{"class":1,"rating":"E","syscap":8,"syschg":0.4,"pwrdraw":0.32,"fdname":"Int_PowerDistributor_Size1_Class1"},{"class":1,"rating":"D","syscap":9,"syschg":0.5,"pwrdraw":0.36,"fdname":"Int_PowerDistributor_Size1_Class2"},{"class":1,"rating":"C","syscap":10,"syschg":0.5,"pwrdraw":0.4,"fdname":"Int_PowerDistributor_Size1_Class3"},{"class":1,"rating":"B","syscap":11,"syschg":0.6,"pwrdraw":0.44,"fdname":"Int_PowerDistributor_Size1_Class4"},{"class":1,"rating":"A","syscap":12,"syschg":0.6,"pwrdraw":0.48,"fdname":"Int_PowerDistributor_Size1_Class5"},{"class":2,"rating":"E","syscap":10,"syschg":0.6,"pwrdraw":0.36,"fdname":"Int_PowerDistributor_Size2_Class1"},{"class":2,"rating":"D","syscap":11,"syschg":0.6,"pwrdraw":0.41,"fdname":"Int_PowerDistributor_Size2_Class2"},{"class":2,"rating":"C","syscap":12,"syschg":0.7,"pwrdraw":0.45,"fdname":"Int_PowerDistributor_Size2_Class3"},{"class":2,"rating":"B","syscap":13,"syschg":0.8,"pwrdraw":0.5,"fdname":"Int_PowerDistributor_Size2_Class4"},{"class":2,"rating":"A","syscap":14,"syschg":0.8,"pwrdraw":0.54,"fdname":"Int_PowerDistributor_Size2_Class5"},{"class":3,"rating":"E","syscap":12,"syschg":0.9,"pwrdraw":0.4,"fdname":"Int_PowerDistributor_Size3_Class1"},{"class":3,"rating":"D","syscap":14,"syschg":1,"pwrdraw":0.45,"fdname":"Int_PowerDistributor_Size3_Class2"},{"class":3,"rating":"C","syscap":15,"syschg":1.1,"pwrdraw":0.5,"fdname":"Int_PowerDistributor_Size3_Class3"},{"class":3,"rating":"B","syscap":17,"syschg":1.2,"pwrdraw":0.55,"fdname":"Int_PowerDistributor_Size3_Class4"},{"class":3,"rating":"A","syscap":18,"syschg":1.3,"pwrdraw":0.6,"fdname":"Int_PowerDistributor_Size3_Class5"},{"class":4,"rating":"E","syscap":15,"syschg":1.3,"pwrdraw":0.45,"fdname":"Int_PowerDistributor_Size4_Class1"},{"class":4,"rating":"D","syscap":17,"syschg":1.4,"pwrdraw":0.5,"fdname":"Int_PowerDistributor_Size4_Class2"},{"class":4,"rating":"C","syscap":19,"syschg":1.6,"pwrdraw":0.56,"fdname":"Int_PowerDistributor_Size4_Class3"},{"class":4,"rating":"B","syscap":21,"syschg":1.8,"pwrdraw":0.62,"fdname":"Int_PowerDistributor_Size4_Class4"},{"class":4,"rating":"A","syscap":23,"syschg":1.9,"pwrdraw":0.67,"fdname":"Int_PowerDistributor_Size4_Class5"},{"class":5,"rating":"E","syscap":19,"syschg":1.7,"pwrdraw":0.5,"fdname":"Int_PowerDistributor_Size5_Class1"},{"class":5,"rating":"D","syscap":22,"syschg":1.9,"pwrdraw":0.56,"fdname":"Int_PowerDistributor_Size5_Class2"},{"class":5,"rating":"C","syscap":24,"syschg":2.1,"pwrdraw":0.62,"fdname":"Int_PowerDistributor_Size5_Class3"},{"class":5,"rating":"B","syscap":26,"syschg":2.3,"pwrdraw":0.68,"fdname":"Int_PowerDistributor_Size5_Class4"},{"class":5,"rating":"A","syscap":29,"syschg":2.5,"pwrdraw":0.74,"fdname":"Int_PowerDistributor_Size5_Class5"},{"class":6,"rating":"E","syscap":23,"syschg":2.2,"pwrdraw":0.54,"fdname":"Int_PowerDistributor_Size6_Class1"},{"class":6,"rating":"D","syscap":26,"syschg":2.4,"pwrdraw":0.61,"fdname":"Int_PowerDistributor_Size6_Class2"},{"class":6,"rating":"C","syscap":29,"syschg":2.7,"pwrdraw":0.68,"fdname":"Int_PowerDistributor_Size6_Class3"},{"class":6,"rating":"B","syscap":32,"syschg":3,"pwrdraw":0.75,"fdname":"Int_PowerDistributor_Size6_Class4"},{"class":6,"rating":"A","syscap":35,"syschg":3.2,"pwrdraw":0.82,"fdname":"Int_PowerDistributor_Size6_Class5"},{"class":7,"rating":"E","syscap":27,"syschg":2.6,"pwrdraw":0.59,"fdname":"Int_PowerDistributor_Size7_Class1"},{"class":7,"rating":"D","syscap":31,"syschg":3,"pwrdraw":0.67,"fdname":"Int_PowerDistributor_Size7_Class2"},{"class":7,"rating":"C","syscap":34,"syschg":3.3,"pwrdraw":0.74,"fdname":"Int_PowerDistributor_Size7_Class3"},{"class":7,"rating":"B","syscap":37,"syschg":3.6,"pwrdraw":0.81,"fdname":"Int_PowerDistributor_Size7_Class4"},{"class":7,"rating":"A","syscap":41,"syschg":4,"pwrdraw":0.89,"fdname":"Int_PowerDistributor_Size7_Class5"},{"class":8,"rating":"E","syscap":32,"syschg":3.2,"pwrdraw":0.64,"fdname":"Int_PowerDistributor_Size8_Class1"},{"class":8,"rating":"D","syscap":36,"syschg":3.6,"pwrdraw":0.72,"fdname":"Int_PowerDistributor_Size8_Class2"},{"class":8,"rating":"C","syscap":40,"syschg":4,"pwrdraw":0.8,"fdname":"Int_PowerDistributor_Size8_Class3"},{"class":8,"rating":"B","syscap":44,"syschg":4.4,"pwrdraw":0.88,"fdname":"Int_PowerDistributor_Size8_Class4"},{"class":8,"rating":"A","syscap":48,"syschg":4.8,"pwrdraw":0.96,"fdname":"Int_PowerDistributor_Size8_Class5"}],"blueprint":{"usb_br":{"name":"Blast Resistant","fd":"ShieldBooster_Explosive","kinres":-4,"thmres":-4,"expres":27},"usb_hd":{"name":"Heavy Duty","fd":"ShieldBooster_HeavyDuty","pwrdraw":25,"shieldbst":38},"usb_kr":{"name":"Kinetic Resistant","fd":"ShieldBooster_Kinetic","kinres":27,"thmres":-4,"expres":-4},"usb_ra":{"name":"Resistance Augmented","fd":"ShieldBooster_Resistive","pwrdraw":25,"kinres":17,"thmres":17,"expres":17},"usb_tr":{"name":"Thermal Resistant","fd":"ShieldBooster_Thermic","kinres":-4,"thmres":27,"expres":-4},"cpd_b":{"name":"Balanced","fd":"PowerDistributor_Balanced","pwrdraw":-10,"wepcap":21,"wepchg":23,"engcap":21,"engchg":23,"syscap":21,"syschg":23},"cpd_ce":{"name":"Charge Enhanced","fd":"PowerDistributor_HighFrequency","wepcap":-5,"wepchg":45,"engcap":-5,"engchg":45,"syscap":-5,"syschg":45},"cpd_ef":{"name":"Engine Focused","fd":"PowerDistributor_PriorityEngines","wepcap":-15,"wepchg":-5,"engcap":60,"engchg":44,"syscap":-15,"syschg":-15},"cpd_hc":{"name":"High Charge Capacity","fd":"PowerDistributor_HighCapacity","wepcap":42,"wepchg":-18,"engcap":42,"engchg":-18,"syscap":42,"syschg":-18},"cpd_sh":{"name":"Shielded","fd":"PowerDistributor_Shielded","pwrdraw":-30},"cpd_uf":{"name":"Support Focused","fd":"PowerDistributor_SupportFocused","wepcap":-25,"wepchg":-20,"engcap":45,"engchg":45,"syscap":45,"syschg":40},"cpd_sf":{"name":"System Focused","fd":"PowerDistributor_PrioritySystems","wepcap":-15,"wepchg":-15,"engcap":-15,"engchg":-5,"syscap":60,"syschg":44},"cpd_wf":{"name":"Weapon Focused","fd":"PowerDistributor_PriorityWeapons","wepcap":60,"wepchg":44,"engcap":-15,"engchg":-15,"syscap":-15,"syschg":-5},"isg_elp":{"name":"Enhanced, Low Power","fd":"ShieldGenerator_Optimised","pwrdraw":-40,"genoptmass":-6,"genoptmul":15},"isg_kr":{"name":"Kinetic Resistant","fd":"ShieldGenerator_Kinetic","kinres":50,"thmres":-15},"isg_rf":{"name":"Reinforced","fd":"ShieldGenerator_Reinforced","genoptmul":38,"bgenrate":-10,"genpwr":12,"kinres":16.5,"thmres":16.5,"expres":16.5},"isg_tr":{"name":"Thermal Resistant","fd":"ShieldGenerator_Thermic","kinres":-20,"thmres":50}},"expeffect":{"usbx_bb":{"fd":"special_shieldbooster_explosive","name":"Blast Block","shieldbst":-1,"expres":2},"usbx_db":{"fd":"special_shieldbooster_toughened","name":"Double Braced"},"usbx_fc":{"fd":"special_shieldbooster_efficient","name":"Flow Control","pwrdraw":-10},"usbx_fb":{"fd":"special_shieldbooster_kinetic","name":"Force Block","shieldbst":-1,"kinres":2},"usbx_sc":{"fd":"special_shieldbooster_chunky","name":"Super Capacitors","shieldbst":5,"kinres":-2,"thmres":-2,"expres":-2},"usbx_tb":{"fd":"special_shieldbooster_thermic","name":"Thermo Block","shieldbst":-1,"thmres":2},"cpdx_cc":{"fd":"special_powerdistributor_capacity","name":"Cluster Capacitors","wepcap":8,"wepchg":-2,"engcap":8,"engchg":-2,"syscap":8,"syschg":-2},"cpdx_db":{"fd":"special_powerdistributor_toughened","name":"Double Braced"},"cpdx_fc":{"fd":"special_powerdistributor_efficient","name":"Flow Control","pwrdraw":-10},"cpdx_sd":{"fd":"special_powerdistributor_lightweight","name":"Stripped Down"},"cpdx_sc":{"fd":"special_powerdistributor_fast","name":"Super Conduits","wepcap":-4,"wepchg":4,"engcap":-4,"engchg":4,"syscap":-4,"syschg":4},"isgx_db":{"fd":"special_shield_toughened","name":"Double Braced"},"isgx_fc":{"fd":"special_shield_regenerative","name":"Fast Charge","genrate":15,"bgenrate":15,"kinres":-1.5,"thmres":-1.5,"expres":-1.5},"isgx_fb":{"fd":"special_shield_kinetic","name":"Force Block","genoptmul":-3,"kinres":8},"isgx_hc":{"fd":"special_shield_health","name":"Hi-Cap","pwrdraw":10,"genoptmul":6,"genpwr":25},"isgx_ld":{"fd":"special_shield_efficient","name":"Lo-Draw","pwrdraw":-20,"genoptmul":-2,"genpwr":-20,"kinres":-1,"thmres":-1,"expres":-1},"isgx_mw":{"fd":"special_shield_resistive","name":"Multi-Weave","pwrdraw":10,"genpwr":25,"kinres":3,"thmres":3,"expres":3},"isgx_sd":{"fd":"special_shield_lightweight","name":"Stripped Down"},"isgx_tb":{"fd":"special_shield_thermic","name":"Thermo Block","genoptmul":-3,"thmres":8}},"ship":[{"name":"Adder","fd":"Adder","shields":60,"mass":35,"utility":2,"internal":[3,3,2,2,1,1,1],"sgmax":3,"pd":2},{"name":"Alliance Challenger","fd":"TypeX_3","shields":220,"mass":450,"utility":4,"internal":[6,6,3,3,2,2,1],"sgmax":6,"pd":6},{"name":"Alliance Chieftain","fd":"TypeX","shields":200,"mass":400,"utility":4,"internal":[6,5,4,2,2,1],"sgmax":6,"pd":6},{"name":"Alliance Crusader","fd":"TypeX_2","shields":200,"mass":500,"utility":4,"internal":[6,5,3,3,2,2,1],"sgmax":6,"pd":6},{"name":"Anaconda","fd":"Anaconda","shields":350,"mass":400,"utility":8,"internal":[7,6,6,6,5,5,5,4,4,4,2,1],"sgmax":7,"pd":8},{"name":"Anaconda Mk II","fd":"AnacondaMkII","shields":450,"mass":940,"utility":8,"internal":[8,7,7,6,5,5,5,4,4,3,2,1],"sgmax":8,"pd":8},{"name":"Asp Explorer","fd":"Asp","shields":140,"mass":280,"utility":4,"internal":[6,5,3,3,3,2,2,1],"sgmax":6,"pd":4},{"name":"Asp Scout","fd":"Asp_Scout","shields":120,"mass":140,"utility":3,"internal":[5,4,3,3,2,2,1],"sgmax":5,"pd":4},{"name":"Beluga Liner","fd":"BelugaLiner","shields":280,"mass":950,"utility":6,"internal":[6,6,6,6,5,5,4,3,3,3,3,1],"sgmax":6,"pd":6},{"name":"Caspian Explorer","fd":"Explorer_NX","shields":500,"mass":825,"utility":6,"internal":[7,6,6,5,5,5,5,4,4,3,2,1,1,1],"sgmax":7,"pd":7},{"name":"Cobra Mk III","fd":"CobraMkIII","shields":80,"mass":180,"utility":2,"internal":[4,4,4,2,2,2,1,1],"sgmax":4,"pd":3},{"name":"Cobra Mk IV","fd":"CobraMkIV","shields":120,"mass":210,"utility":2,"internal":[4,4,4,4,3,3,2,2,1,1],"sgmax":4,"pd":3},{"name":"Cobra Mk V","fd":"CobraMkV","shields":160,"mass":150,"utility":4,"internal":[5,4,4,4,3,3,3,2,1],"sgmax":5,"pd":4},{"name":"Corsair","fd":"Corsair","shields":235,"mass":265,"utility":4,"internal":[6,6,6,5,5,5,4,3,2,1],"sgmax":6,"pd":7},{"name":"Diamondback Explorer","fd":"DiamondBackXL","shields":150,"mass":260,"utility":4,"internal":[4,4,3,3,2,2,1,1],"sgmax":4,"pd":4},{"name":"Diamondback Scout","fd":"DiamondBack","shields":120,"mass":170,"utility":4,"internal":[3,3,3,2,1,1],"sgmax":3,"pd":3},{"name":"Dolphin","fd":"Dolphin","shields":110,"mass":140,"utility":3,"internal":[5,4,4,3,2,2,2,1,1],"sgmax":5,"pd":3},{"name":"Eagle","fd":"Eagle","shields":80,"mass":50,"utility":1,"internal":[3,2,1,1,1,1],"sgmax":3,"pd":2},{"name":"Federal Assault Ship","fd":"Federation_Dropship_MkII","shields":200,"mass":480,"utility":4,"internal":[5,5,4,3,2,2,1],"sgmax":5,"pd":6},{"name":"Federal Corvette","fd":"Federation_Corvette","shields":555,"mass":900,"utility":8,"internal":[7,7,7,6,6,5,5,4,4,3,1],"sgmax":7,"pd":8},{"name":"Federal Dropship","fd":"Federation_Dropship","shields":200,"mass":500,"utility":4,"internal":[6,6,5,5,4,3,3,2,1],"sgmax":6,"pd":6},{"name":"Federal Gunship","fd":"Federation_Gunship","shields":250,"mass":580,"utility":4,"internal":[6,6,5,2,2,1],"sgmax":6,"pd":7},{"name":"Fer-de-Lance","fd":"FerDeLance","shields":300,"mass":250,"utility":6,"internal":[5,4,4,2,1,1],"sgmax":5,"pd":6},{"name":"Hauler","fd":"Hauler","shields":50,"mass":14,"utility":2,"internal":[3,3,2,1,1,1],"sgmax":3,"pd":1},{"name":"Imperial Clipper","fd":"Empire_Trader","shields":200,"mass":350,"utility":4,"internal":[7,7,6,4,4,3,3,2,2,1],"sgmax":7,"pd":6},{"name":"Imperial Courier","fd":"Empire_Courier","shields":200,"mass":35,"utility":4,"internal":[3,3,2,2,2,1,1,1],"sgmax":3,"pd":3},{"name":"Imperial Cutter","fd":"Cutter","shields":600,"mass":1100,"utility":8,"internal":[8,8,6,6,6,5,5,4,3,1],"sgmax":8,"pd":7},{"name":"Imperial Eagle","fd":"Empire_Eagle","shields":80,"mass":50,"utility":1,"internal":[3,2,1,1,1,1],"sgmax":3,"pd":2},{"name":"Keelback","fd":"Independant_Trader","shields":135,"mass":180,"utility":3,"internal":[5,5,4,3,2,2,1],"sgmax":5,"pd":3},{"name":"Kestrel Mk II","fd":"SmallCombat01_NX","shields":225,"mass":190,"utility":4,"internal":[5,4,3,2,2,2,1],"sgmax":5,"pd":5},{"name":"Krait Mk II","fd":"Krait_MkII","shields":220,"mass":320,"utility":4,"internal":[6,6,5,5,4,3,3,2,1],"sgmax":6,"pd":7},{"name":"Krait Phantom","fd":"Krait_Light","shields":200,"mass":270,"utility":4,"internal":[6,5,5,5,3,3,3,2,1],"sgmax":6,"pd":7},{"name":"Lynx Highliner","fd":"MediumTransport01","shields":200,"mass":260,"utility":4,"internal":[6,6,6,5,5,4,4,3,2,1],"sgmax":6,"pd":5},{"name":"Mamba","fd":"Mamba","shields":270,"mass":250,"utility":6,"internal":[5,4,3,2,2,1],"sgmax":5,"pd":6},{"name":"Mandalay","fd":"Mandalay","shields":220,"mass":190,"utility":4,"internal":[6,5,4,4,3,3,2,1,1,1],"sgmax":6,"pd":5},{"name":"Orca","fd":"Orca","shields":220,"mass":290,"utility":4,"internal":[6,5,5,5,4,3,2,2,1],"sgmax":6,"pd":5},{"name":"Panther Clipper Mk II","fd":"PantherMkII","shields":350,"mass":1200,"utility":6,"internal":[8,8,7,7,6,6,6,5,5,4,2,1],"sgmax":8,"pd":7},{"name":"Python","fd":"Python","shields":260,"mass":350,"utility":4,"internal":[6,6,6,5,5,4,3,3,2,1],"sgmax":6,"pd":7},{"name":"Python Mk II","fd":"Python_NX","shields":335,"mass":450,"utility":6,"internal":[6,4,3,2,1,1],"sgmax":6,"pd":6},{"name":"Sidewinder","fd":"SideWinder","shields":55,"mass":25,"utility":2,"internal":[2,2,1,1,1,1],"sgmax":2,"pd":1},{"name":"Type-10 Defender","fd":"Type9_Military","shields":320,"mass":1200,"utility":8,"internal":[8,7,6,5,4,4,3,3,2,1],"sgmax":8,"pd":7},{"name":"Type-11 Prospector","fd":"LakonMiner","shields":275,"mass":320,"utility":4,"internal":[6,6,6,5,5,5,5,4,3,2,1,1],"sgmax":6,"pd":7},{"name":"Type-6 Transporter","fd":"Type6","shields":125,"mass":155,"utility":3,"internal":[6,5,5,4,4,3,2,2,1],"sgmax":6,"pd":3},{"name":"Type-7 Transporter","fd":"Type7","shields":156,"mass":300,"utility":4,"internal":[7,6,6,6,6,5,5,5,3,3,2,1],"sgmax":7,"pd":4},{"name":"Type-8 Transporter","fd":"Type8","shields":228,"mass":400,"utility":4,"internal":[7,6,6,6,5,5,4,2,1],"sgmax":7,"pd":4},{"name":"Type-9 Heavy","fd":"Type9","shields":240,"mass":850,"utility":4,"internal":[8,8,7,6,5,4,4,3,3,2,1],"sgmax":8,"pd":6},{"name":"Viper Mk III","fd":"Viper","shields":105,"mass":50,"utility":2,"internal":[3,3,2,1,1,1],"sgmax":3,"pd":3},{"name":"Viper Mk IV","fd":"Viper_MkIV","shields":160,"mass":190,"utility":2,"internal":[4,4,3,2,2,1,1,1],"sgmax":4,"pd":3},{"name":"Vulture","fd":"Vulture","shields":240,"mass":230,"utility":4,"internal":[5,4,2,1,1,1,1],"sgmax":5,"pd":5}]};
+const E = window.ShieldEngine;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CLASSES = { standard: ['A', 'D'], biweave: ['C'], prismatic: ['A'] };
+const GNAME = { standard: 'Shield Generator', biweave: 'Bi-Weave Shield Generator', prismatic: 'Prismatic Shield Generator' };
+// Combat ships run an A-rated Charge Enhanced G5 + Super Conduits distributor; it only affects rebuild/regen times.
+const DIST = { rating: 'A', bp: 'cpd_ce', ex: 'cpdx_sc' };
+const st = { type: 'prismatic', mode: 'combat' };
+
+const n0 = x => Math.round(x).toLocaleString('en-US');
+const n1 = x => x.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const pct = (x, d = 1) => (x * 100).toFixed(d) + '%';
+const spct = (x, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(d) + '%';
+const time = t => { if (!isFinite(t)) return 'never'; const s = Math.round(t);
+  return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+const bpName = id => id ? DB.blueprint[id].name : null;
+const exName = id => id ? DB.expeffect[id].name : null;
+
+// ---------- controls ----------
+$('ship').innerHTML = DB.ship.map(s => opt(s.name, s.name, s.name === 'Federal Corvette')).join('');
+$('pips').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(h => opt(h, (h / 2) + (h === 2 ? ' pip' : ' pips'), h === 4)).join('');
+// Guardian Shield Reinforcement Package: shieldrnf MJ from EDSY eddb.js (class 1 = E, class 2 = D)
+const GSR = [5, 4, 3, 2, 1].flatMap(sz => [['D', 2], ['E', 1]].map(([r, c]) => ({ size: sz, rating: r, fd: `Int_GuardianShieldReinforcement_Size${sz}_Class${c}`,
+  mj: { '1E': 44, '1D': 61, '2E': 83, '2D': 105, '3E': 127, '3D': 143, '4E': 165, '4D': 182, '5E': 198, '5D': 215 }[sz + r] })));
+$('gsr').innerHTML = opt('', 'None') + GSR.map((g, i) => opt(i, `${g.size}${g.rating}  (+${g.mj} MJ)`)).join('');
+$('gsrn').innerHTML = [1, 2, 3, 4].map(n => opt(n, n, n === 1)).join('');
+const gsrPick = () => $('gsr').value === '' ? null : GSR[+$('gsr').value];
+$('gsize').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(s => opt(s, s)).join('');
+
+const ship = () => DB.ship.find(s => s.name === $('ship').value);
+function setSeg(id, v) { for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.v === v); }
+function fillClass() {
+  const cur = $('gclass').value;
+  $('gclass').innerHTML = CLASSES[st.type].map(c => opt(c, c, c === cur)).join('');
+  $('gclass').disabled = CLASSES[st.type].length < 2;
+}
+function onShip() {
+  const s = ship();
+  $('gsize').value = s.sgmax;
+  $('bcount').innerHTML = Array.from({ length: s.utility + 1 }, (_, i) => opt(i, i, i === s.utility)).join('');
+  $('shipinfo').textContent = `Hull ${n0(s.mass)} t, base shield ${s.shields} MJ, largest internal slot ${s.sgmax}, ${s.utility} utility mounts, size ${s.pd}A Charge Enhanced + Super Conduits distributor.`;
+}
+$('gtype').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.type = b.dataset.v; setSeg('gtype', st.type); fillClass(); schedule(); });
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.mode = b.dataset.v; setSeg('modes', st.mode); syncAdv(); schedule(); });
+$('ship').addEventListener('change', () => { onShip(); schedule(); });
+for (const id of ['gsize', 'gclass', 'bcount', 'bclass', 'pips', 'gsrn']) $(id).addEventListener('change', schedule);
+$('gsr').addEventListener('change', () => { syncAdv(); schedule(); });
+for (const id of ['cap', 'bal', 'tol']) $(id).addEventListener('input', () => { syncAdv(); schedule(); });
+$('form').addEventListener('submit', e => e.preventDefault());
+function syncAdv() {
+  const w = +$('bal').value;
+  $('balout').textContent = `${Math.round((1 - w) * 100)}% weaker side, ${Math.round(w * 100)}% mixed`;
+  $('tolout').textContent = `up to ${$('tol').value}%`;
+  $('balbox').hidden = st.mode === 'absolute';
+  $('tolbox').hidden = st.mode !== 'regen';
+  $('gsrn').disabled = !gsrPick();
+}
+
+// ---------- run ----------
+let timer = 0;
+function schedule() { clearTimeout(timer); $('result').classList.add('busy'); timer = setTimeout(run, 60); }
+
+function params() {
+  const s = ship(), size = +$('gsize').value, rating = $('gclass').value;
+  const gen = DB.isg.find(g => g.type === st.type && g.class === size && g.rating === rating);
+  const capV = parseFloat($('cap').value);
+  return {
+    DB, ship: s, gen, size, boosterCount: +$('bcount').value, boosterClass: $('bclass').value,
+    powerCap: capV > 0 ? capV : null, mode: st.mode, balance: +$('bal').value, tolerance: +$('tol').value / 100,
+    dist: E.engineerDistributor(DB, s.pd, DIST.rating, DIST.bp, DIST.ex),
+    sysHalfPips: +$('pips').value,
+    gsr: gsrPick(), gsrCount: gsrPick() ? +$('gsrn').value : 0,
+    shieldAdd: gsrPick() ? gsrPick().mj * +$('gsrn').value : 0,
+  };
+}
+
+function run() {
+  const p = params();
+  $('result').classList.remove('busy');
+  const warn = [];
+  if (p.size > p.ship.sgmax) warn.push(`A size ${p.size} generator won't fit: the ${p.ship.name}'s largest internal slot is size ${p.ship.sgmax}.`);
+  if (p.gsr) {
+    const sgIdx = p.ship.internal.findIndex(z => z >= p.size);
+    const fits = p.ship.internal.filter((z, i) => i !== sgIdx && z >= p.gsr.size).length;
+    if (fits < p.gsrCount) warn.push(`The ${p.ship.name} has ${fits ? 'only ' + fits : 'no'} free internal slot${fits === 1 ? '' : 's'} of size ${p.gsr.size} or larger besides the generator's; the figures still count ${p.gsrCount}.`);
+  }
+  const genLabel = `${p.size}${p.gen.rating} ${GNAME[st.type]}`;
+  $('ginfo').textContent = `${genLabel}: works for hulls up to ${n0(p.gen.genmaxmass)} t, optimal ${n0(p.gen.genoptmass)} t.` + (st.type !== 'standard' ? ` ${st.type === 'prismatic' ? 'Prismatic comes only in class A' : 'Bi-Weave comes only in class C'}.` : '');
+  const r = E.optimize(p);
+  if (r.error) {
+    let msg = r.error === 'mass'
+      ? `The ${genLabel} can't hold a ${n0(p.ship.mass)} t hull (maximum ${n0(p.gen.genmaxmass)} t). Pick a bigger generator.`
+      : `Nothing fits under ${p.powerCap} MW. The leanest possible build draws ${minPower(p).toFixed(2)} MW${p.boosterClass === 'A' ? '; try E or Auto boosters' : ''}.`;
+    warn.push(msg);
+    $('warn').textContent = warn.join(' '); $('warn').hidden = false;
+    $('biglab').textContent = 'No valid build'; $('big').textContent = '–'; $('sub').textContent = ''; $('bars').innerHTML = ''; $('figs').innerHTML = ''; $('legend').textContent = '';
+    $('cards').innerHTML = ''; $('plansub').textContent = ''; $('edsy').hidden = true; $('meta').textContent = ''; current = null;
+    return;
+  }
+  $('warn').textContent = warn.join(' '); $('warn').hidden = !warn.length;
+  current = { p, r, genLabel };
+  render(p, r, genLabel);
+}
+let current = null;
+
+function minPower(p) {
+  const gens = E.generatorOptions(DB, p.gen, p.ship.mass, p.ship.shields);
+  const bs = E.boosterOptions(DB, p.boosterClass === 'auto' ? ['A', 'E'] : [p.boosterClass]);
+  return Math.min(...gens.map(g => g.pwr)) + p.boosterCount * Math.min(...bs.map(b => b.pwr));
+}
+
+function render(p, r, genLabel) {
+  const x = r.result, c = r.combat;
+  const weak = x.K < x.T ? 'kinetic' : 'thermal';
+  const gap = Math.abs(x.K - x.T) / Math.max(x.K, x.T);
+  if (p.mode === 'combat') {
+    $('biglab').textContent = `Weaker side (${weak})`;
+    $('big').innerHTML = `${n0(Math.min(x.K, x.T))}<small>MJ</small>`;
+    $('sub').textContent = `Kinetic ${n0(x.K)} MJ and thermal ${n0(x.T)} MJ, ${gap < 0.005 ? 'within half a percent' : pct(gap, 0) + ' apart'}. ${n0(x.raw)} MJ raw.`;
+  } else if (p.mode === 'regen') {
+    const dS = x.score / c.score - 1, dT = x.rebuild / c.rebuild - 1;
+    $('biglab').textContent = 'Rebuild after collapse';
+    $('big').innerHTML = `${time(x.rebuild)}`;
+    $('sub').textContent = Math.abs(dT) < 1e-6
+      ? `The strongest combat build is already the fastest to rebuild here. Weaker side ${n0(Math.min(x.K, x.T))} MJ.`
+      : `${pct(-dT, 0)} faster than the strongest combat build (${time(c.rebuild)}), for ${pct(-dS, 0)} less strength. Weaker side ${n0(Math.min(x.K, x.T))} MJ.`;
+  } else {
+    $('biglab').textContent = 'Absolute shield strength';
+    $('big').innerHTML = `${n0(x.abs)}<small>MJ</small>`;
+    $('sub').textContent = `Every module engineered purely for MJ. Raw ${n0(x.raw)} MJ, kinetic ${n0(x.K)} MJ, thermal ${n0(x.T)} MJ.`;
+  }
+  const ghost = p.mode === 'regen' ? c : null;
+  const rows = [
+    ['Absolute', `raw ${n0(x.raw)} MJ`, x.abs, null, 'var(--abs)', ghost && ghost.abs, false],
+    ['Kinetic', pct(x.rk) + ' resist', x.K, x.rk, 'var(--kin)', ghost && ghost.K, p.mode === 'absolute'],
+    ['Thermal', pct(x.rt) + ' resist', x.T, x.rt, 'var(--thm)', ghost && ghost.T, p.mode === 'absolute'],
+    ['Explosive', pct(x.re) + ' resist', x.E, x.re, 'var(--exp)', ghost && ghost.E, true],
+  ];
+  const max = Math.max(...rows.map(rw => Math.max(rw[2], rw[5] || 0))) * 1.04;
+  $('bars').innerHTML = rows.map(([nm, sub, v, , col, gv, dim]) => `
+    <div class="bar${dim ? ' dim' : ''}"><div class="nm">${nm}<span>${sub}</span></div>
+      <div class="track"><div class="fill" style="width:${(v / max * 100).toFixed(2)}%;background:${col}"></div>${gv ? `<div class="ghost" style="left:${(gv / max * 100).toFixed(2)}%" title="Strongest combat build: ${n0(gv)} MJ"></div>` : ''}</div>
+      <div class="val">${n0(v)} <small>MJ</small></div></div>`).join('');
+  $('legend').textContent = (ghost ? 'Dashed line: the strongest combat build, for comparison. ' : '') + (p.mode === 'absolute' ? 'Resistances were not optimized.' : 'Explosive was not optimized.') + ` HP includes ${p.sysHalfPips / 2} SYS pip${p.sysHalfPips === 2 ? '' : 's'} of damage reduction (${pct(x.pipRes)}), as EDSY shows it${p.shieldAdd ? `, and ${n0(p.shieldAdd)} MJ of Guardian reinforcement` : ''}.`;
+  const capTxt = p.powerCap ? `of ${p.powerCap} MW limit` : 'generator + boosters';
+  $('figs').innerHTML = [
+    ['Rebuild (0 → 50%)', time(x.rebuild), x.rebuild > x.rebuildIdeal + 0.5 ? `${time(x.rebuildIdeal)} if the capacitor kept up` : `${p.sysHalfPips / 2} SYS pips`],
+    ['Regen (50 → 100%)', time(x.regen), `${n1(x.gen.mod.genrate)} MJ/s while up`],
+    ['Power draw', `${x.pwr.toFixed(2)} MW`, capTxt],
+    ['Booster total', spct(x.boostTotal * 100, 1), `generator ×${(x.gen.mul).toFixed(2)} at your hull`],
+  ].map(([k, v, d]) => `<div class="fig"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join('');
+
+  // engineering plan
+  const groups = new Map();
+  for (const b of x.boosters) { const key = b.rating + '|' + b.bp + '|' + b.ex; groups.set(key, (groups.get(key) || { b, n: 0 })); groups.get(key).n++; }
+  const gs = [...groups.values()].sort((a, b) => b.n - a.n || b.b.bst - a.b.bst);
+  const g = x.gen, gm = g.mod;
+  const engTitle = (bp, ex) => `${bp ? esc(bpName(bp)) + ' <span class="x">G5</span>' : 'No blueprint'} + ${ex ? esc(exName(ex)) : 'no experimental'}`;
+  const freeEx = kind => `No ${kind} experimental helps this target, so use any utility one (${kind === 'generator' ? 'Double Braced or Stripped Down' : 'Double Braced or Flow Control'}).`;
+  const resStats = m => `<span>Kinetic <b>${spct(m.kinres)}</b></span><span>Thermal <b>${spct(m.thmres)}</b></span><span>Explosive <b>${spct(m.expres)}</b></span>`;
+  let html = `<div class="card"><div class="qty">1</div><div class="mod">${esc(genLabel)}</div><h3>${engTitle(g.bp, g.ex)}</h3>
+    <div class="stats"><span>Strength <b>×${g.mul.toFixed(3)}</b></span>${resStats(gm)}<span>Broken regen <b>${n1(gm.bgenrate)} MJ/s</b></span><span>Power <b>${gm.pwrdraw.toFixed(2)} MW</b></span><span>Distributor draw <b>${gm.genpwr.toFixed(2)} MJ/MJ</b></span></div>
+    ${g.ex ? '' : `<div class="note">${freeEx('generator')}</div>`}</div>`;
+  html += gs.map(({ b, n }) => `<div class="card"><div class="qty">${n}</div><div class="mod">0${b.rating} Shield Booster</div><h3>${engTitle(b.bp, b.ex)}</h3>
+    <div class="stats"><span>Shield boost <b>${spct(b.mod.shieldbst)}</b></span>${resStats(b.mod)}<span>Power <b>${b.mod.pwrdraw.toFixed(2)} MW</b></span></div>
+    ${b.ex ? '' : `<div class="note">${freeEx('booster')}</div>`}</div>`).join('');
+  if (!x.boosters.length) html += `<p class="note">No boosters fitted.</p>`;
+  $('cards').innerHTML = html;
+  $('plansub').textContent = `${p.ship.name}, ${genLabel}, ${x.boosters.length} booster${x.boosters.length === 1 ? '' : 's'}${p.gsr ? `, ${p.gsrCount}× ${p.gsr.size}${p.gsr.rating} Guardian Shield Reinforcement` : ''}. Boosters with the same engineering are grouped.`;
+  $('meta').textContent = `Searched ${r.stats.gens} generator and ${r.stats.boosts} booster options after pruning, ${n0(r.stats.leaves)} full builds scored, ${r.stats.elapsed} ms.`;
+  $('plain').hidden = true; $('copied').textContent = '';
+  edsyLink(p, x);
+}
+
+// ---------- outputs ----------
+function plainText() {
+  if (!current) return '';
+  const { p, r, genLabel } = current, x = r.result;
+  const line = (bp, ex) => `${bp ? bpName(bp) + ' G5' : 'No blueprint'} + ${ex ? exName(ex) : 'no experimental'}`;
+  const counts = new Map();
+  for (const b of x.boosters) { const k = `0${b.rating} Shield Booster: ${line(b.bp, b.ex)}`; counts.set(k, (counts.get(k) || 0) + 1); }
+  return [`${p.ship.name}, target: ${({ combat: 'combat strength', regen: 'rapid regeneration', absolute: 'absolute strength' })[p.mode]}`,
+    `1x ${genLabel}: ${line(x.gen.bp, x.gen.ex)}`, ...[...counts].map(([k, n]) => `${n}x ${k}`),
+    ...(p.gsr ? [`${p.gsrCount}x ${p.gsr.size}${p.gsr.rating} Guardian Shield Reinforcement (+${n0(p.shieldAdd)} MJ)`] : []),
+    `HP at ${p.sysHalfPips / 2} SYS pips (${pct(x.pipRes)} damage reduction):`,
+    `Raw ${n0(x.raw)} MJ, absolute ${n0(x.abs)} MJ, kinetic ${n0(x.K)} MJ (${pct(x.rk)}), thermal ${n0(x.T)} MJ (${pct(x.rt)}), explosive ${n0(x.E)} MJ (${pct(x.re)})`,
+    `Rebuild ${time(x.rebuild)}, regen ${time(x.regen)}, power ${x.pwr.toFixed(2)} MW`].join('\n');
+}
+$('copy').addEventListener('click', async () => {
+  const t = plainText();
+  $('plain').textContent = t; $('plain').hidden = false;
+  try { await navigator.clipboard.writeText(t); $('copied').textContent = 'Copied.'; }
+  catch (e) { $('copied').textContent = 'Copy blocked here; select the text below.'; }
+});
+
+let linkSeq = 0;
+async function edsyLink(p, x) {
+  const a = $('edsy'), seq = ++linkSeq;
+  a.hidden = true; $('edsynote').hidden = true;
+  const s = p.ship, idx = s.internal.findIndex(z => z >= p.size);
+  if (idx < 0 || typeof CompressionStream === 'undefined') return;
+  const eng = (bp, ex) => bp || ex ? { Engineering: Object.assign(bp ? { BlueprintName: DB.blueprint[bp].fd, Level: 5, Quality: 1 } : {}, ex ? { ExperimentalEffect: DB.expeffect[ex].fd } : {}) } : {};
+  const pd = DB.cpd.find(d => d.class === s.pd && d.rating === DIST.rating);
+  const mods = [
+    Object.assign({ Slot: 'PowerDistributor', Item: pd.fdname, On: true, Priority: 0 }, eng(DIST.bp, DIST.ex)),
+    Object.assign({ Slot: `Slot${String(idx + 1).padStart(2, '0')}_Size${s.internal[idx]}`, Item: p.gen.fdname, On: true, Priority: 0 }, eng(x.gen.bp, x.gen.ex)),
+    ...x.boosters.map((b, i) => Object.assign({ Slot: `TinyHardpoint${i + 1}`, Item: DB.usb.find(u => u.rating === b.rating).fdname, On: true, Priority: 0 }, eng(b.bp, b.ex))),
+  ];
+  if (p.gsr) { // place reinforcements in the smallest free internal slots that fit
+    const free = s.internal.map((z, i) => ({ z, i })).filter(o => o.i !== idx && o.z >= p.gsr.size).sort((a, b) => a.z - b.z);
+    for (const o of free.slice(0, p.gsrCount)) mods.push({ Slot: `Slot${String(o.i + 1).padStart(2, '0')}_Size${o.z}`, Item: p.gsr.fd, On: true, Priority: 0 });
+  }
+  const json = JSON.stringify({ event: 'Loadout', Ship: s.fd, ShipName: 'Shield Optimizer', ShipIdent: 'SO', Modules: mods });
+  try {
+    const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    let bin = ''; for (const byte of new Uint8Array(buf)) bin += String.fromCharCode(byte);
+    if (seq !== linkSeq) return;
+    a.href = 'https://edsy.org/#/I=' + encodeURIComponent(btoa(bin));
+    a.hidden = false;
+    $('edsynote').hidden = +$('pips').value === 4;
+  } catch (e) { /* leave the link hidden */ }
+}
+
+// ---------- boot ----------
+setSeg('gtype', st.type); setSeg('modes', st.mode); fillClass(); onShip(); syncAdv(); run();
+}
+</script>
