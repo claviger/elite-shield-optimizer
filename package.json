@@ -6,6 +6,6 @@
   "license": "CC-BY-NC-4.0",
   "scripts": {
     "build": "node tools/build.js",
-    "test": "node test/engine.js && node test/smoke.js shield-optimizer.html"
+    "test": "node test/engine.js && node test/smoke.js shield-optimizer.html && node test/import.js shield-optimizer.html"
   }
 }

@@ -15,9 +15,24 @@ That's it. Everything runs locally in your browser. With no internet connection 
 
 If you'd rather clone the repo, `shield-optimizer.html` at the top level is the finished page.
 
+## Optimizing your own ship
+
+1. Copy your ship as a SLEF, for example from your ship's page on Inara, or from any other tool that exports SLEF. A journal `Loadout` event works too.
+2. Click **Import ship from clipboard (SLEF)**. The ship, generator type, size and class, booster count and class, and any Guardian Shield Reinforcements are filled in from it. If your browser won't let the page read the clipboard, a paste box opens instead; just paste into it.
+3. Pick your target and adjust anything you like.
+4. Click **Open optimized (your ship name) in EDSY**. You get your whole ship (weapons, armour, other internals, power distributor, name) with only the shield generator, boosters and Guardian reinforcements swapped for the optimized ones. From there you can check it over and export it wherever you keep builds.
+
+A few details:
+
+- Boosters go back into the mounts your old boosters used. If you ask for more boosters than you had, they go into empty utility mounts; anything already in a utility mount (heat sinks, scanners) stays put, and the page tells you if a booster had nowhere to go.
+- Guardian reinforcements are left exactly as they were unless you change them on the page.
+- Only A and D standard generators are offered, so an imported B or C becomes A, and E becomes D. B, C and D boosters become A or E.
+- Rebuild times on the page assume a Charge Enhanced + Super Conduits distributor. EDSY uses your real one, so its rebuild time will differ if yours is something else.
+- Picking a different ship clears the import.
+
 ## Inputs
 
-- **Ship.** Needed for base shield strength and hull mass. Picking a ship also sets the generator size, the booster count and the distributor size to that ship's maximums.
+- **Ship.** Needed for base shield strength and hull mass. Picking a ship also sets the generator size and booster count to that ship's maximums.
 - **Shield generator:** type (Standard, Bi-Weave or Prismatic), size and class. Standard comes in A or D, Bi-Weave only in C, Prismatic only in A.
 - **Shield boosters:** how many, and class A, E, or Auto. Auto only uses E boosters when the power limit forces it.
 - **Guardian Shield Reinforcement** (optional): size, class and how many. These add flat MJ after every multiplier, which shifts the best build a bit toward resistances.
@@ -54,7 +69,7 @@ src/edsy-data.json   trimmed module and blueprint data
 tools/extract.js     parses EDSY's eddb.js (as text, without running it) into a full data dump
 tools/trim.js        trims that dump down to src/edsy-data.json
 tools/build.js       inlines engine and data into the template, writing shield-optimizer.html
-test/                engine scenarios and a fake-DOM smoke test of the built page
+test/                engine scenarios, plus fake-DOM tests of the built page (UI and SLEF import/export)
 ```
 
 Rebuild the page and run the tests:
