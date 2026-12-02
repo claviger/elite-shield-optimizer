@@ -6,7 +6,9 @@ It doesn't guess. It tries every blueprint and experimental combination on every
 
 ## Using it
 
-It's one HTML file with everything built in. No install, no server, no account.
+**Use it online:** https://claviger.github.io/elite-shield-optimizer/
+
+Or keep your own copy. It's one HTML file with everything built in. No install, no server, no account.
 
 1. Open [`shield-optimizer.html`](shield-optimizer.html) here on GitHub and click the **Download raw file** button (the down-arrow icon above the file contents).
 2. Open the downloaded file in any modern browser (Chrome, Edge, Firefox, Safari).

@@ -3,7 +3,16 @@
 const fs = require('fs');
 const path = require('path');
 const src = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
-const html = src('template.html').replace('/*ENGINE*/', () => src('engine.js')).replace('/*DATA*/', () => src('edsy-data.json'));
+// The template is a page body for the claude.ai artifact viewer, which supplies the document skeleton.
+// As a standalone file (download or GitHub Pages) it needs its own doctype, charset and viewport.
+const SKELETON = [
+  '<!doctype html>',
+  '<html lang="en">',
+  '<meta charset="utf-8">',
+  '<meta name="viewport" content="width=device-width, initial-scale=1">',
+  '',
+].join('\n');
+const html = SKELETON + src('template.html').replace('/*ENGINE*/', () => src('engine.js')).replace('/*DATA*/', () => src('edsy-data.json'));
 const out = path.join(__dirname, '..', 'shield-optimizer.html');
 fs.writeFileSync(out, html);
 
